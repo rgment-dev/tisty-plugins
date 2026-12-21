@@ -68,7 +68,22 @@ Without it the explorer reads nothing.
   protection on.
 - *Collaborators*: nobody.
 
-## 5. Turning it on
+## 5. Rehearsing a withdrawal
+
+Withdrawing rests on GitHub turning a published release back into a draft and no
+longer serving its files. Its documentation does not say so in full, so see it
+once, before anything real depends on it:
+
+```sh
+gh release create rehearsal README.md --repo rgdevment/tisty-plugins --latest=false --notes rehearsal
+gh release edit rehearsal --repo rgdevment/tisty-plugins --draft
+curl -sIL https://github.com/rgdevment/tisty-plugins/releases/download/rehearsal/README.md | grep HTTP
+```
+
+The last line has to end in 404. If it does not, do not go on: a withdrawn
+package could still be downloaded. Delete the draft when you are done.
+
+## 6. Turning it on
 
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
