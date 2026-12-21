@@ -1,0 +1,98 @@
+# Setting it up
+
+For the owner of the repository. Follow it in order: nothing is published until
+the last step.
+
+## 1. The approval environment
+
+*Settings › Environments › New environment*, called `approval`:
+
+- *Required reviewers*: you. Leave *Prevent self-review* off, or you could not
+  approve a run you started.
+- *Allow administrators to bypass configured protection rules*: off.
+- *Deployment branches and tags*: *Selected branches and tags*, `main`.
+- No secrets.
+
+A run with a risky or critical permission waits here. Its summary lists each
+permission with its reason and what each check came to. After 30 days with no
+answer it fails by itself.
+
+## 2. The signing environment
+
+Another one, called `signing`:
+
+- *Required reviewers*: none. Every version and every index is signed here.
+- *Allow administrators to bypass configured protection rules*: off.
+- *Deployment branches and tags*: *Selected branches and tags*, `main`.
+
+## 3. The key
+
+On your own computer, with Rust installed, from a clone of this repository.
+Choose a folder outside any repository and outside anything that syncs:
+
+```sh
+cargo run --release --locked -- new-key <folder>
+```
+
+It prints the **root**, which is public, and leaves three files:
+
+| File | What it is | Where it goes |
+| :-- | :-- | :-- |
+| `root.seed` | The root's secret. It vouches for signing keys | Your password manager. Never GitHub |
+| `TISTY_DIRECTORY_KEY.txt` | The signing key, secret | In `signing`, *Add environment secret*, `TISTY_DIRECTORY_KEY` |
+| `TISTY_DIRECTORY_CERTIFICATE.txt` | The root's word for that key, public | In `signing`, *Add environment variable*, `TISTY_DIRECTORY_CERTIFICATE` |
+
+Delete the three files once each is in its place. The key is a secret of the
+environment and not of the repository, so no other job can read it.
+
+The root goes into Tisty, as `TISTY_DIRECTORY_ROOT` when a release is compiled.
+Without it the explorer reads nothing.
+
+## 4. The repository
+
+- *General › Features › Pull requests*: off. If you want to open your own,
+  choose *Collaborators only* instead. A public repository can still be forked,
+  and that is harmless: a fork has no secret, no environment and no release of
+  this one.
+- *General › Features*: Issues, Discussions, Projects and Wiki off.
+- *General › Releases*: immutable releases **off**. Withdrawing a plugin turns
+  its release back into a draft, which an immutable one may not allow.
+- *Actions › General*: allow only actions of GitHub and
+  `google/osv-scanner-action@*`, require them pinned to a full commit, set
+  *Workflow permissions* to read only, and leave *Allow GitHub Actions to create
+  and approve pull requests* off.
+- *Rules › Rulesets*, for `main`: block force pushes and deletion, and require
+  signed commits. Another for tags `*`: block updates and deletion, since a tag
+  is what says a version was already published.
+- *Advanced Security*: private vulnerability reporting, secret scanning and push
+  protection on.
+- *Collaborators*: nobody.
+
+## 5. Turning it on
+
+*Settings › Secrets and variables › Actions › Variables*: a repository variable
+`TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
+publishing and the index, which makes it the switch to pull if something looks
+wrong.
+
+Then *Actions › Index › Run workflow*. It leaves a release with an empty,
+signed `directory.json`. To see that it holds under your root:
+
+```sh
+gh release download --repo rgdevment/tisty-plugins --pattern directory.json
+cargo run --release --locked -- open directory.json . --root <root>
+```
+
+## Later
+
+- **Withdraw a plugin:** add it to `withdrawn.json` on `main`, and take its
+  manifest out of Tisty. The index runs by itself.
+- **Change the signing key:** put `root.seed` back in a folder, run `new-key`
+  there, and replace the secret and the variable. The root stays, so Tisty needs
+  no change.
+- **Take newer rules from Tisty:** put the commit in `tisty.commit` and in both
+  lines of `Cargo.toml`, run `cargo update -p tisty-plugin -p tisty-share-proto`,
+  and let the trial pass.
+- **If plugins stop coming:** GitHub turns a scheduled workflow off after 60 days
+  with no activity in a public repository. *Actions › Watch Tisty › Enable*.
+- **Socket and VirusTotal** are told as not run until there is an account.
