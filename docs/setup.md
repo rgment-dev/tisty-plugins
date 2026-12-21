@@ -182,7 +182,9 @@ with the same pair, sign a list with a later day. To change it, which is better:
 
 1. Turn `TISTY_PUBLISHING` off, and delete the three secrets of `signing`.
 2. Make a new pair and sign a list that takes the old one back:
-   `list <folder> <keys folder> --until <day> --community <new> --revoke <old>`.
+   `list <folder> <keys folder> --until <day> --community <new> --revoke community`.
+   There `community` is the pair the list in force names, so its files are not
+   needed: only the root's, back in the folder.
    With no new pair at hand leave `--community` out: nobody signs until there is
    one, and what matters first is that the old one stops.
 3. Merge that `list.json` in Tisty, and run its *Plugin keys* workflow. From then

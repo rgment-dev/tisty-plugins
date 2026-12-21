@@ -470,6 +470,34 @@ fn a_list_follows_the_one_before_and_only_a_root_signs_it() {
 }
 
 #[test]
+fn the_key_in_force_is_taken_back_with_nothing_but_a_root_at_hand() {
+    let (into, only_root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    for name in ["roots.json", "list.json"] {
+        std::fs::copy(MADE.rotated.path().join(name), into.path().join(name)).unwrap();
+    }
+    for name in ["main.ed", "main.pq"] {
+        std::fs::copy(MADE.secrets.path().join(name), only_root.path().join(name)).unwrap();
+    }
+    let leaked = held(&into).keys.community.unwrap();
+    let revoke = |role: &str| {
+        let change = Change {
+            until: "2030-01-01".parse().unwrap(),
+            community: None,
+            official: None,
+            revoke: &[role.to_owned()],
+            by: "main",
+        };
+        next(only_root.path(), into.path(), &change)
+    };
+
+    assert!(revoke("official").is_err());
+    let keys = revoke("community").unwrap();
+
+    assert!(keys.revoked.contains(&leaked));
+    assert_eq!(keys.community, None);
+}
+
+#[test]
 fn a_key_revoked_with_none_in_its_place_leaves_nobody_signing() {
     let into = tempfile::tempdir().unwrap();
     for name in ["roots.json", "list.json"] {

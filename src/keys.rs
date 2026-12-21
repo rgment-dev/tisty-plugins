@@ -81,6 +81,7 @@ pub struct Change<'a> {
     pub until: Date,
     pub community: Option<&'a str>,
     pub official: Option<&'a str>,
+    /// `community` and `official` are the pairs the list in force names, whose files may be long gone. Any other is a file.
     pub revoke: &'a [String],
     pub by: &'a str,
 }
@@ -97,6 +98,15 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
         official: None,
         revoked: Vec::new(),
     });
+    let leaked = change
+        .revoke
+        .iter()
+        .map(|name| match name.as_str() {
+            "community" => in_force(keys.community.as_ref(), name),
+            "official" => in_force(keys.official.as_ref(), name),
+            _ => pair(secrets, name),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     keys.serial += 1;
     keys.until = last_second(change.until)?;
     if let Some(name) = change.community {
@@ -105,9 +115,7 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
     if let Some(name) = change.official {
         keys.official = Some(pair(secrets, name)?);
     }
-    for name in change.revoke {
-        keys.revoked.push(pair(secrets, name)?);
-    }
+    keys.revoked.extend(leaked);
     // A leaked key goes even when nothing takes its place yet.
     let revoked = keys.revoked.clone();
     for signing in [&mut keys.community, &mut keys.official] {
@@ -125,6 +133,12 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
     opened(&list, &roots).map_err(|e| format!("no Tisty would take that list: {e:?}"))?;
     write(folder, "list.json", &list)?;
     Ok(keys)
+}
+
+fn in_force(pair: Option<&Pair>, role: &str) -> Result<Pair, String> {
+    pair.cloned().ok_or(format!(
+        "the list in force names no {role} key to take back"
+    ))
 }
 
 fn last_second(day: Date) -> Result<u64, String> {

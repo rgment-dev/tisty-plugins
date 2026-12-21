@@ -17,7 +17,7 @@ tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
 On the maker's own computer, away from any server:
 tisty-directory new-keys <folder> <name>... [--no-password]
 tisty-directory roots <folder> <keys folder>
-tisty-directory list <folder> <keys folder> --until <day> [--community <name>] [--official <name>] [--revoke <name>]... [--by main|spare]";
+tisty-directory list <folder> <keys folder> --until <day> [--community <name>] [--official <name>] [--revoke community|official|<name>]... [--by main|spare]";
 
 struct Said(Vec<String>);
 
