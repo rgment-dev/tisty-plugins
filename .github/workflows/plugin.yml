@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       repository: ${{ steps.resolve.outputs.repository }}
+      repositoryId: ${{ steps.resolve.outputs.repositoryId }}
       path: ${{ steps.resolve.outputs.path }}
       manifest: ${{ steps.merged.outputs.manifest }}
     steps:
@@ -73,6 +74,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       repository: ${{ needs.resolve.outputs.repository }}
+      repository-id: ${{ needs.resolve.outputs.repositoryId }}
       commit: ${{ inputs.commit }}
       path: ${{ needs.resolve.outputs.path }}
       antivirus: true
@@ -83,7 +85,7 @@ jobs:
   # The only job that sees the key. It runs nothing but this repository's own signer, which reads the package as data.
   sign:
     needs: [resolve, check]
-    if: vars.TISTY_PUBLISHING == 'on'
+    if: vars.TISTY_PUBLISHING == 'on' && needs.check.outputs.tested == 'passed'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: signing

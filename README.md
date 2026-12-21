@@ -30,8 +30,9 @@ can propose a change to this one, and neither holds a token of the other.
    sees only the plugin. Installing runs no scripts, and after it there is no
    network. The job holds no secret.
 4. **It is checked** again, in other jobs: Tisty's own rules on structure, manifest,
-   permissions, licenses and the 2 MB limit; each page opened in Chromium under
-   Tisty's isolation; known vulnerabilities; static analysis of the source; and
+   permissions, licenses and the 2 MB limit; the [proof of its tests](#the-proof-of-its-tests),
+   which are run here too for a risky or critical permission; each page opened in
+   Chromium under Tisty's isolation; known vulnerabilities; static analysis of the source; and
    the engines of VirusTotal. A community plugin that no antivirus read is not
    published. The OpenSSF Scorecard of its repository informs and never stops it.
    A check that did not run is told as not run.
@@ -56,6 +57,38 @@ any change is a new version, and only its seal is ever made again.
 repository. The commit has to be the one of the tag `v<version>` there, and the
 repository has to have that number, so nobody takes a name that was left free.
 A plugin that moves to another repository always waits for a moderator.
+
+### The proof of its tests
+
+Every plugin has unit, integration and e2e tests that run at least 80 % of its
+code, on Windows and macOS. They run in the author's own repository, through a
+workflow of this one, and GitHub signs that it was that workflow, on that commit
+and on its own machines. A green check with no such proof does not count.
+
+```yaml
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  tests:
+    permissions:
+      actions: read
+      attestations: write
+      contents: read
+      id-token: write
+    uses: rgdevment/tisty-plugins/.github/workflows/tests.yml@<a commit in testers.json>
+```
+
+[`testers.json`](testers.json) names the commits taken, and until which day each
+one that is being replaced still is. Every job of that run has to be on a machine
+of GitHub's. The repository has to be public, which is what a plugin needs anyway.
+
+The author's code runs beside the check that measures it, so the proof does not
+stop someone set on faking their own tests. That is why it replaces none of the
+checks made here, and why the riskiest plugins are tested here again.
 
 The checks look for known problems and can miss others. They do not mean that
 Tisty endorses a plugin: its author answers for it.
@@ -115,7 +148,8 @@ computer that already has it.
   code, from the commit in `tisty.commit`, so the app and this repository
   cannot disagree on a format.
 - `scripts/`: each step a workflow takes, so it also runs outside of one.
-- `.github/workflows/`: `proposals` finds what is proposed and `proposal` checks
+- `testers.json`: the commits of `tests` whose proof is taken.
+- `.github/workflows/`: `tests` is the one a plugin's repository calls, `proposals` finds what is proposed and `proposal` checks
   one, `watch` finds what was merged, `plugin` publishes one version, `check` is
   what both are held to, `index` signs the index and withdraws, and `trial` runs
   the whole road on Tisty's template with a key that is thrown away, and on

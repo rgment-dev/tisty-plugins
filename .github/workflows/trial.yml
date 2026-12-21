@@ -44,6 +44,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       repository: rgdevment/Tisty
+      repository-id: ""
       commit: ${{ needs.tools.outputs.tisty }}
       path: templates/plugin
       antivirus: false

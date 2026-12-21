@@ -25,6 +25,5 @@ node "$here/deps.mjs" installed "$mine" "$tisty"
 
 if has types; then contained none npm run types; fi
 contained none npm run build
-# Kept as it was left, links included, before the tests can touch it. Whoever reads it refuses a link.
+# Kept as it was left, links included. Whoever reads it refuses a link.
 tar -C "$mine" -cf "$out" package
-contained none npm test

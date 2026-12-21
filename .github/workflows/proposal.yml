@@ -32,6 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.resolve.outputs.version }}
       repository: ${{ steps.resolve.outputs.repository }}
+      repositoryId: ${{ steps.resolve.outputs.repositoryId }}
       commit: ${{ steps.resolve.outputs.commit }}
       path: ${{ steps.resolve.outputs.path }}
       manifest: ${{ steps.resolve.outputs.manifest }}
@@ -55,6 +56,7 @@ jobs:
     uses: ./.github/workflows/check.yml
     with:
       repository: ${{ needs.resolve.outputs.repository }}
+      repository-id: ${{ needs.resolve.outputs.repositoryId }}
       commit: ${{ needs.resolve.outputs.commit }}
       path: ${{ needs.resolve.outputs.path }}
       antivirus: true

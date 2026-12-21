@@ -14,6 +14,10 @@ on:
       path:
         required: true
         type: string
+      # Only the trial gives none: there is no proof to look for then, and nothing without one is signed.
+      repository-id:
+        required: true
+        type: string
       # Whether a package no antivirus read is stopped, or only told as not read.
       antivirus:
         required: true
@@ -36,6 +40,8 @@ on:
         value: ${{ jobs.rules.outputs.class }}
       print:
         value: ${{ jobs.rules.outputs.print }}
+      tested:
+        value: ${{ jobs.tested.outputs.verdict }}
       report:
         value: ${{ jobs.report.outputs.report }}
 
@@ -43,7 +49,7 @@ permissions:
   contents: read
 
 jobs:
-  # The only job that runs the plugin's own code. Nothing it says is trusted: the next one reads what it left.
+  # With `repeated`, the only job that runs the plugin's own code. Nothing it says is trusted: the next one reads what it left.
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -136,6 +142,45 @@ jobs:
           path: checked
           if-no-files-found: error
           retention-days: 40
+
+  tested:
+    if: inputs.repository-id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      verdict: ${{ steps.proof.outputs.verdict }}
+      said: ${{ steps.proof.outputs.said }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ inputs.repository }}
+          REPOSITORY_ID: ${{ inputs.repository-id }}
+          COMMIT: ${{ inputs.commit }}
+        run: node scripts/tested.mjs
+
+  repeated:
+    needs: rules
+    if: ${{ !contains(fromJSON('["minimal", "medium"]'), needs.rules.outputs.class) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tisty
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.commit }}
+          path: plugin
+          persist-credentials: false
+      - env:
+          SOURCE: plugin/${{ inputs.path }}
+        run: scripts/repeat.sh tisty "$SOURCE" work
 
   browser:
     needs: rules
@@ -256,7 +301,7 @@ jobs:
 
   report:
     if: ${{ !cancelled() }}
-    needs: [build, rules, browser, antivirus, vulnerabilities, code, scorecard]
+    needs: [build, rules, tested, repeated, browser, antivirus, vulnerabilities, code, scorecard]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

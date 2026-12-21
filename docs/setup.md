@@ -160,11 +160,41 @@ cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tist
 - **Withdraw a plugin:** add it to `withdrawn.json` on `main`, and take its
   manifest out of Tisty. The index runs by itself, and ends in red if it was
   asked to withdraw something that was never published.
-- **Take newer rules from Tisty:** put the commit in `tisty.commit` and in
-  `Cargo.toml`, run `cargo update -p tisty-plugin`, and let the trial pass.
+- **Take newer rules from Tisty:** put the commit in `tisty.commit`, in
+  `Cargo.toml` and in `.github/workflows/tests.yml`, run
+  `cargo update -p tisty-plugin`, and let the trial pass. Then
+  [take the new tests](#the-tests-plugins-call).
 - **If plugins stop coming:** GitHub turns a scheduled workflow off after 60 days
   with no activity in a public repository. *Actions › Watch Tisty › Enable*,
   and the same for *Watch proposals* and *Index*.
+
+### The tests plugins call
+
+A plugin's repository calls `tests.yml` pinned to a commit of this one, and only
+the commits in `testers.json` are taken. With none, no plugin is published.
+
+1. Merge the change of `tests.yml` in `main`, and take that commit's 40 characters.
+2. Add it to `testers.json`, and give the one before a last day, some months away.
+   A proof signed up to that day goes on being taken:
+
+   ```json
+   [
+     { "commit": "<the new one>" },
+     { "commit": "<the one before>", "until": "2027-06-30" }
+   ]
+   ```
+
+3. Put the new commit in the template of Tisty, for the next author to start from.
+
+To stop taking one at once, take its line out. A version already published stays,
+and is not sealed again until its author runs the new tests on that commit.
+
+**The first time**, before `TISTY_PUBLISHING` is on, call it from a repository of
+your own and see that this ends well:
+
+```sh
+REPOSITORY=<owner>/<name> REPOSITORY_ID=<its number> COMMIT=<the commit> node scripts/tested.mjs
+```
 
 ### The key runs out
 
