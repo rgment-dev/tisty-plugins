@@ -5,9 +5,8 @@ import { pathToFileURL } from "node:url";
 import { asking } from "./asking.mjs";
 
 // Tisty's rules on a plugin already built, taken from Tisty itself. Reads the source and the package, and runs neither.
-//   rules.mjs <tisty> <plugin source> <package folder> <told.json> [--official]
+//   rules.mjs <tisty> <plugin source> <package folder> <told.json>
 const [tisty, source, built, out] = process.argv.slice(2, 6).map((one) => resolve(one));
-const official = process.argv.includes("--official");
 const from = (path) => import(pathToFileURL(join(tisty, path)));
 const { atOdds, misplaced, named, unmatched } = await from("scripts/check-plugin.mjs");
 const { amissIn, sourcesOf, unsaid } = await from("app/scripts/plugin-deps.mjs");
@@ -41,7 +40,7 @@ step(
 
 const judged = spawnSync(
   "cargo",
-  ["run", "-q", "--locked", "-p", "tisty-check-plugin", "--", built, ...(official ? ["--official"] : [])],
+  ["run", "-q", "--locked", "-p", "tisty-check-plugin", "--", built],
   { cwd: tisty, encoding: "utf8", maxBuffer: 64 << 20 },
 );
 if (!step("Tisty takes the package", judged.status === 0 ? [] : [judged.stderr.trim() || String(judged.error)])) done();

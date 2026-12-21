@@ -27,9 +27,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      kind: ${{ steps.resolve.outputs.kind }}
       repository: ${{ steps.resolve.outputs.repository }}
       path: ${{ steps.resolve.outputs.path }}
+      manifest: ${{ steps.merged.outputs.manifest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,8 +39,6 @@ jobs:
           repository: rgdevment/Tisty
           ref: main
           path: main
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - id: resolve
         env:
@@ -49,19 +47,14 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/resolve.mjs main
-      # What was merged in Tisty, kept for the signing to hold the package to. Of an official, as its commit has it.
-      - env:
+      # What was merged in Tisty, kept for the signing to hold the package to.
+      - id: merged
+        env:
           ID: ${{ inputs.id }}
-          COMMIT: ${{ inputs.commit }}
-          KIND: ${{ steps.resolve.outputs.kind }}
         run: |
           mkdir merged
-          if [ "$KIND" = official ]; then
-            git -C main show "$COMMIT:core-plugins/$ID/manifest.json" >merged/manifest.json
-            git -C main show "$COMMIT:core-plugins/$ID/review.json" >merged/review.json || rm merged/review.json
-          else
-            cp "main/community-plugins/$ID/manifest.json" merged/manifest.json
-          fi
+          cp "main/community-plugins/$ID/manifest.json" merged/manifest.json
+          echo "manifest=$(sha256sum merged/manifest.json | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: merged
@@ -76,33 +69,15 @@ jobs:
       repository: ${{ needs.resolve.outputs.repository }}
       commit: ${{ inputs.commit }}
       path: ${{ needs.resolve.outputs.path }}
-      official: ${{ needs.resolve.outputs.kind == 'official' }}
-      antivirus: ${{ needs.resolve.outputs.kind != 'official' }}
+      antivirus: true
+      manifest: ${{ needs.resolve.outputs.manifest }}
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
-  # A person reads the summary of this run and says yes or no. The environment holds the reviewers, and no secret.
-  approve:
-    needs: check
-    if: contains(fromJSON('["risky", "critical"]'), needs.check.outputs.class)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    environment: approval
-    permissions:
-      actions: read # to read the environment's own rules
-    steps:
-      # GitHub makes an environment nobody set up, with no reviewers: getting here would then mean nothing.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/environments/approval" --jq '.protection_rules[].type' | grep -qx required_reviewers
-
   # The only job that sees the key. It runs nothing but this repository's own signer, which reads the package as data.
   sign:
-    needs: [resolve, check, approve]
-    if: >-
-      !cancelled() && vars.TISTY_PUBLISHING == 'on' && needs.check.result == 'success'
-      && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
+    needs: [resolve, check]
+    if: vars.TISTY_PUBLISHING == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: signing
@@ -122,6 +97,15 @@ jobs:
         with:
           name: merged
           path: merged
+      - id: approved
+        env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          CLASS: ${{ needs.check.outputs.class }}
+          PRINT: ${{ needs.check.outputs.print }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/approved.mjs merged/manifest.json
       - id: sign
         env:
           TISTY_DIRECTORY_KEY: ${{ secrets.TISTY_DIRECTORY_KEY }}
@@ -129,12 +113,9 @@ jobs:
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.check.outputs.sha256 }}
-          APPROVED: ${{ needs.approve.result == 'success' && '--approved' || '' }}
+          APPROVED: ${{ steps.approved.outputs.approved }}
         run: |
-          review=merged/review.json
-          [ -f "$review" ] || review="reviews/$ID-$VERSION.json"
           args=(--sha256 "$SHA256" --manifest merged/manifest.json)
-          [ -f "$review" ] && args+=(--review "$review")
           mkdir signed
           target/release/tisty-directory sign checked/package.zip "signed/$ID-$VERSION.zip" "${args[@]}" $APPROVED >facts.json
           cat facts.json
@@ -148,7 +129,7 @@ jobs:
 
   publish:
     needs: [resolve, check, sign]
-    if: "!cancelled() && vars.TISTY_PUBLISHING == 'on' && needs.sign.result == 'success'"
+    if: vars.TISTY_PUBLISHING == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { compared, file, proposed, TISTY } from "./proposed.mjs";
-import { asked, holds, isWithdrawn, tagOf, withdrawals } from "./wanted.mjs";
+import { compared, file, owner, proposed, TISTY } from "./proposed.mjs";
+import { asked, estranged, isWithdrawn, tagOf, withdrawals } from "./wanted.mjs";
 
 // What a pull request proposes, and whether it can be a version at all before anything of it is built.
 //   ID, HEAD and GITHUB_REPOSITORY in the environment
@@ -18,9 +18,8 @@ function refused() {
     return no("its version has to be higher than the one Tisty already names");
   }
   try {
-    if (!holds(`https://github.com/${one.repository}.git`, one.commit)) {
-      return no("no branch or tag of its repository has that commit");
-    }
+    const why = estranged(one);
+    if (why) return no(why);
   } catch (error) {
     console.error(error.message);
     return { verdict: "unfinished", said: "its repository could not be read" };
@@ -29,7 +28,7 @@ function refused() {
 }
 
 const { verdict, said } = refused();
-for (const [name, value] of Object.entries({ ...one, verdict, said })) {
+for (const [name, value] of Object.entries({ ...one, owner: owner(one, "main"), verdict, said })) {
   appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
 }
 console.log(verdict ? `${verdict}: ${said}` : `ok ${id} ${one.version} from ${one.repository} at ${one.commit}`);

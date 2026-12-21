@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asked, wanted } from "./wanted.mjs";
+import { asked, ofTag, wanted } from "./wanted.mjs";
 
 export const TISTY = "rgdevment/Tisty";
 export const RESULTS = "results";
@@ -12,9 +12,10 @@ const ONE = /^community-plugins\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:manifest|source)
 
 export const rules = () => readFileSync(new URL("../tisty.commit", import.meta.url), "utf8").trim();
 
-/** The plugin a pull request proposes: null when it touches anything but the two files of one. */
+/** The plugin a pull request proposes: null when it does anything but add or change the two files of one. */
 export function proposing(files) {
-  const ids = files.map(({ status, path }) => (status === "removed" ? undefined : ONE.exec(path)?.[1]));
+  // One renamed takes another plugin's file away, and only its new name would show here.
+  const ids = files.map(({ status, path }) => (["added", "modified"].includes(status) ? ONE.exec(path)?.[1] : undefined));
   return ids.length > 0 && ids.every((id) => id && id === ids[0]) ? ids[0] : null;
 }
 
@@ -51,6 +52,22 @@ export function proposed(id, head) {
 
 export const resultAt = ({ id, manifest, commit }) => `${id}/${manifest}-${commit}.json`;
 
+/** Whose the plugin is, against what a commit of Tisty already names: `new`, `same`, or `changed` for another repository. */
+export function owner({ id, version, repositoryId }, ref) {
+  const said = file(TISTY, `community-plugins/${id}/source.json`, ref);
+  if (said !== null) return JSON.parse(said).repositoryId === repositoryId ? "same" : "changed";
+  // One taken out of Tisty is still on the computers that installed it, so its id is not free for the next to ask.
+  const before = asked(`git/matching-refs/tags/${id}-v`, ".[].ref").map((ref) => ofTag(ref.slice("refs/tags/".length)));
+  return before.some((one) => one?.id === id && one.version !== version) ? "changed" : "new";
+}
+
+/** The files a pull request of Tisty touches. */
+export const touched = (number) =>
+  asked(`pulls/${number}/files?per_page=100`, '.[] | "\\(.status) \\(.filename)"', TISTY).map((line) => {
+    const cut = line.indexOf(" ");
+    return { status: line.slice(0, cut), path: line.slice(cut + 1) };
+  });
+
 /** What was already told of it. */
 export function told(one) {
   const said = file(process.env.GITHUB_REPOSITORY, resultAt(one), RESULTS);
@@ -61,13 +78,7 @@ export function told(one) {
 export function open() {
   return asked("pulls?state=open&base=main&per_page=100", '.[] | select(.draft | not) | "\\(.number) \\(.head.sha)"', TISTY)
     .map((line) => line.split(" "))
-    .map(([number, head]) => {
-      const files = asked(`pulls/${number}/files?per_page=100`, '.[] | "\\(.status) \\(.filename)"', TISTY).map((line) => {
-        const cut = line.indexOf(" ");
-        return { status: line.slice(0, cut), path: line.slice(cut + 1) };
-      });
-      return { number, head, id: proposing(files) };
-    })
+    .map(([number, head]) => ({ number, head, id: proposing(touched(number)) }))
     .filter((one) => one.id);
 }
 

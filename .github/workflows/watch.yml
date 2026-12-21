@@ -29,8 +29,6 @@ jobs:
           repository: rgdevment/Tisty
           ref: main
           path: main
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - env:
           GH_TOKEN: ${{ github.token }}
