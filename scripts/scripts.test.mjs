@@ -431,6 +431,37 @@ test("a run with a job on another machine proves nothing, and one tried again do
   assert.equal(proves([]), false);
 });
 
+test("nothing of the author's runs while there is a network", onUnix, () => {
+  const lock = (version) => ({ packages: { "node_modules/playwright-core": { version, resolved: "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" } } });
+  const said = (name, version) => {
+    const at = write(join(scratch, name), {
+      docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
+      log: "",
+      "tisty/templates/plugin/tisty/check.mjs": "Tisty's own",
+      "source/tisty/check.mjs": "the author's",
+      "source/package-lock.json": lock(version),
+    });
+    chmodSync(join(at, "docker"), 0o755);
+    const script = fileURLToPath(new URL("repeat.sh", import.meta.url));
+    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` };
+    const { status } = spawnSync("bash", [script, join(at, "tisty"), join(at, "source"), join(at, "work")], { encoding: "utf8", env });
+    return { at, status, runs: readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean) };
+  };
+  const { at, status, runs } = said("repeated", "1.65.2");
+  assert.equal(status, 0);
+  assert.equal(readFileSync(join(at, "work/plugin/tisty/check.mjs"), "utf8"), "Tisty's own");
+  const [installing, browser, tests] = runs;
+  assert.equal(runs.length, 3);
+  assert.match(installing, /--network bridge .* npm ci --ignore-scripts /);
+  assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
+  assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
+  assert.match(tests, /--network none .* node tisty\/check\.mjs$/);
+  for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
+    const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
+    assert.deepEqual([refused.status, refused.runs], [1, []]);
+  }
+});
+
 test("nothing is signed without the proof", () => {
   const { sign } = Object.fromEntries(readFileSync(here(".github/workflows/plugin.yml"), "utf8").split(/^  (?=\w+:$)/m).map((job) => [job.split(":")[0], job]));
   assert.match(sign, /^    if: .*&& needs\.check\.outputs\.tested == 'passed'$/m);
