@@ -17,7 +17,7 @@ tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
 On the maker's own computer, away from any server:
 tisty-directory new-keys <folder> <name>... [--no-password]
 tisty-directory roots <folder> <keys folder>
-tisty-directory list <folder> <keys folder> --until <day> [--community <name>] [--official <name>] [--revoke community|official|<name>]... [--by main|spare]";
+tisty-directory list <folder> <keys folder> [--community <name> --until <day>] [--revoke community|<name>]... [--by main|spare]";
 
 struct Said(Vec<String>);
 
@@ -167,9 +167,15 @@ fn roots(said: Said) -> Result<String, String> {
 }
 
 fn list(mut said: Said) -> Result<String, String> {
-    let until = said.needed("--until")?;
-    let until = until.parse().map_err(|_| format!("{until} is no day"))?;
-    let (community, official) = (said.option("--community")?, said.option("--official")?);
+    let (name, until) = (said.option("--community")?, said.option("--until")?);
+    let community = match (&name, &until) {
+        (Some(name), Some(day)) => {
+            let day = day.parse().map_err(|_| format!("{day} is no day"))?;
+            Some((name.as_str(), day))
+        }
+        (None, None) => None,
+        _ => return Err("--community and --until go together".into()),
+    };
     let mut revoke = Vec::new();
     while let Some(one) = said.option("--revoke")? {
         revoke.push(one);
@@ -177,11 +183,10 @@ fn list(mut said: Said) -> Result<String, String> {
     let by = said.option("--by")?.unwrap_or("main".to_owned());
     let [secrets, folder] = said.rest()?;
     let change = Change {
-        until,
-        community: community.as_deref(),
-        official: official.as_deref(),
+        community,
         revoke: &revoke,
         by: &by,
+        now: now()?,
     };
     let keys = keys::next(Path::new(&secrets), Path::new(&folder), &change)?;
     Ok(format!("signed list {} with {by}", keys.serial))

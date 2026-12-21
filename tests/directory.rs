@@ -26,11 +26,10 @@ struct Made {
 fn list(secrets: &Path, into: &Path, community: &str, revoke: &[&str], by: &str) {
     let revoke: Vec<String> = revoke.iter().map(|one| (*one).to_owned()).collect();
     let change = Change {
-        until: "2030-01-01".parse().unwrap(),
-        community: Some(community),
-        official: None,
+        community: Some((community, "2027-12-31".parse().unwrap())),
         revoke: &revoke,
         by,
+        now: NOW,
     };
     next(secrets, into, &change).unwrap();
 }
@@ -460,61 +459,99 @@ fn a_list_follows_the_one_before_and_only_a_root_signs_it() {
     assert_eq!((first.keys.serial, leaked.keys.serial), (1, 2));
     assert_eq!(leaked.keys.revoked, [first.keys.community.clone().unwrap()]);
     let change = Change {
-        until: "2030-01-01".parse().unwrap(),
-        community: None,
-        official: None,
-        revoke: &[],
         by: "community",
+        ..nothing()
     };
     assert!(next(MADE.secrets.path(), MADE.first.path(), &change).is_err());
 }
 
-#[test]
-fn the_key_in_force_is_taken_back_with_nothing_but_a_root_at_hand() {
-    let (into, only_root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+fn nothing() -> Change<'static> {
+    Change {
+        community: Some(("next", "2027-12-31".parse().unwrap())),
+        revoke: &[],
+        by: "main",
+        now: NOW,
+    }
+}
+
+fn copied(from: &TempDir) -> TempDir {
+    let into = tempfile::tempdir().unwrap();
     for name in ["roots.json", "list.json"] {
-        std::fs::copy(MADE.rotated.path().join(name), into.path().join(name)).unwrap();
+        std::fs::copy(from.path().join(name), into.path().join(name)).unwrap();
     }
-    for name in ["main.ed", "main.pq"] {
-        std::fs::copy(MADE.secrets.path().join(name), only_root.path().join(name)).unwrap();
-    }
-    let leaked = held(&into).keys.community.unwrap();
-    let revoke = |role: &str| {
-        let change = Change {
-            until: "2030-01-01".parse().unwrap(),
-            community: None,
-            official: None,
-            revoke: &[role.to_owned()],
-            by: "main",
-        };
-        next(only_root.path(), into.path(), &change)
-    };
-
-    assert!(revoke("official").is_err());
-    let keys = revoke("community").unwrap();
-
-    assert!(keys.revoked.contains(&leaked));
-    assert_eq!(keys.community, None);
+    into
 }
 
 #[test]
-fn a_key_revoked_with_none_in_its_place_leaves_nobody_signing() {
-    let into = tempfile::tempdir().unwrap();
-    for name in ["roots.json", "list.json"] {
-        std::fs::copy(MADE.first.path().join(name), into.path().join(name)).unwrap();
-    }
-    let change = Change {
-        until: "2030-01-01".parse().unwrap(),
-        community: None,
-        official: None,
-        revoke: &["community".to_owned()],
-        by: "main",
+fn a_key_lasts_a_year_at_most_and_going_on_is_changing_it() {
+    let into = copied(&MADE.first);
+    let said = |name, day: &str| {
+        let change = Change {
+            community: Some((name, day.parse().unwrap())),
+            ..nothing()
+        };
+        next(MADE.secrets.path(), into.path(), &change)
     };
 
-    let keys = next(MADE.secrets.path(), into.path(), &change).unwrap();
+    assert!(
+        said("community", "2027-12-31")
+            .unwrap_err()
+            .contains("make another")
+    );
+    for day in ["2028-01-17", "2027-01-01"] {
+        assert!(
+            said("next", day).unwrap_err().contains("a year away"),
+            "{day}"
+        );
+    }
+    assert_eq!(said("next", "2028-01-15").unwrap().serial, 2);
+    let idle = Change {
+        community: None,
+        ..nothing()
+    };
+    assert!(next(MADE.secrets.path(), into.path(), &idle).is_err());
+}
 
-    assert_eq!(keys.community, None);
+#[test]
+fn the_key_in_force_is_taken_back_with_nothing_but_a_root_at_hand() {
+    let (into, only_root) = (copied(&MADE.rotated), tempfile::tempdir().unwrap());
+    let root = "main.secret";
+    std::fs::copy(MADE.secrets.path().join(root), only_root.path().join(root)).unwrap();
+    let before = held(&into).keys;
+    let revoke = ["community".to_owned()];
+    let change = Change {
+        community: None,
+        revoke: &revoke,
+        ..nothing()
+    };
+
+    let keys = next(only_root.path(), into.path(), &change).unwrap();
+
+    assert_eq!(keys.revoked, [before.community.unwrap()]);
+    assert_eq!((keys.community, keys.until), (None, before.until));
     assert!(held(&into).community().is_err());
+    // There is none left to take back.
+    assert!(next(only_root.path(), into.path(), &change).is_err());
+}
+
+#[test]
+fn an_ed25519_key_is_never_taken_for_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let minisign = std::env::var("MINISIGN").unwrap_or("minisign".to_owned());
+    let done = std::process::Command::new(minisign)
+        .current_dir(folder.path())
+        .args(["-G", "-E", "-W", "-p", "old.pub", "-s", "old.secret"])
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+    let change = Change {
+        community: Some(("old", "2027-12-31".parse().unwrap())),
+        ..nothing()
+    };
+
+    let said = next(folder.path(), copied(&MADE.first).path(), &change);
+
+    assert!(said.unwrap_err().contains("no SLH-DSA key"));
 }
 
 #[test]

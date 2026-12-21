@@ -7,7 +7,7 @@ use tisty_plugin::directory::{
     self, Directory, Entry, Index, Reason, Shown, Withdrawn, delivered, to_sign,
 };
 use tisty_plugin::package::{MANIFEST, sha256};
-use tisty_plugin::twice::Sealed;
+use tisty_plugin::sealed::Sealed;
 
 use crate::key::Signer;
 use crate::keys::Held;
@@ -199,7 +199,7 @@ pub fn signed(
     Ok(Some(bytes))
 }
 
-/// Read as the app does: the keys, both signatures, each entry, and the bytes and the seal each one promises.
+/// Read as the app does: the keys, the signature, each entry, and the bytes and the seal each one promises.
 pub fn read(bytes: &[u8], published: &[Published], held: &Held) -> Result<Directory, String> {
     let directory = opened(bytes, held)?;
     for entry in &directory.entries {

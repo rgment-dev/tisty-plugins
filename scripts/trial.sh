@@ -11,19 +11,14 @@ directory() { cargo run -q --locked -- "$@"; }
 TISTY_COMMUNITY_PASSWORD=$(openssl rand -hex 16)
 directory new-keys "$at/secrets" main spare --no-password
 # With a password, as the real one has, so the signer is seen to open it.
-paired() {
-  printf '%s\n%s\n' "$TISTY_COMMUNITY_PASSWORD" "$TISTY_COMMUNITY_PASSWORD" |
-    "${MINISIGN:-minisign}" -G "${@:2}" -p "$at/secrets/community.$1.pub" -s "$at/secrets/community.$1" >/dev/null
-}
-paired ed -E
-paired pq
+printf '%s\n%s\n' "$TISTY_COMMUNITY_PASSWORD" "$TISTY_COMMUNITY_PASSWORD" |
+  "${MINISIGN:-minisign}" -G -p "$at/secrets/community.pub" -s "$at/secrets/community.secret" >/dev/null
 mkdir "$at/keys" "$at/packages"
 directory roots "$at/secrets" "$at/keys"
 echo null >"$at/keys/list.json"
 directory list "$at/secrets" "$at/keys" --until "$(date -u -d '+1 year' +%F)" --community community
-TISTY_COMMUNITY_ED=$(cat "$at/secrets/community.ed")
-TISTY_COMMUNITY_PQ=$(cat "$at/secrets/community.pq")
-export TISTY_COMMUNITY_ED TISTY_COMMUNITY_PQ TISTY_COMMUNITY_PASSWORD
+TISTY_COMMUNITY_KEY=$(cat "$at/secrets/community.secret")
+export TISTY_COMMUNITY_KEY TISTY_COMMUNITY_PASSWORD
 
 cp "$package" "$at/packages/template.zip"
 directory seal "$package" "$at/packages/template.zip.seal.json" --keys "$at/keys" --sha256 "$sha256" --manifest "$tisty/templates/plugin/manifest.json"

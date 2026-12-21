@@ -112,8 +112,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/approved.mjs merged/manifest.json
       - env:
-          TISTY_COMMUNITY_ED: ${{ secrets.TISTY_COMMUNITY_ED }}
-          TISTY_COMMUNITY_PQ: ${{ secrets.TISTY_COMMUNITY_PQ }}
+          TISTY_COMMUNITY_KEY: ${{ secrets.TISTY_COMMUNITY_KEY }}
           TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}

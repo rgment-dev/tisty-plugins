@@ -1,5 +1,5 @@
 name: minisign
-description: The one that makes and signs with both kinds of key, by its hash
+description: The one that makes SLH-DSA keys and signs with them, by its hash
 
 runs:
   using: composite

@@ -4,13 +4,14 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use serde::de::DeserializeOwned;
 use tisty_plugin::keys::{Keys, Roots, opened, to_sign};
+use tisty_plugin::sealed::{Key, Sealed};
 use tisty_plugin::trust::Trust;
-use tisty_plugin::twice::{Pair, Sealed};
 
-use crate::key::{Signer, pair};
+use crate::key::{Signer, public_of};
 
 const DAY: u64 = 24 * 60 * 60;
 const NOTICE: u64 = 60 * DAY;
+const LONGEST: u64 = 366 * DAY;
 
 pub struct Held {
     pub roots: Roots,
@@ -52,7 +53,7 @@ impl Held {
         }
     }
 
-    pub fn community(&self) -> Result<&Pair, String> {
+    pub fn community(&self) -> Result<&Key, String> {
         self.keys
             .for_community(self.now)
             .map_err(|why| format!("the list of keys names none to sign with: {why:?}"))
@@ -62,7 +63,7 @@ impl Held {
         let left = self.keys.until.saturating_sub(self.now);
         (left < NOTICE).then(|| {
             format!(
-                "the community's key runs out in {} days: sign a new list, or nothing more can be published nor installed",
+                "the community's key runs out in {} days: change it, or nothing more can be published nor installed",
                 left / DAY
             )
         })
@@ -71,22 +72,25 @@ impl Held {
 
 pub fn write_roots(secrets: &Path, into: &Path) -> Result<(), String> {
     let roots = Roots {
-        main: pair(secrets, "main")?,
-        spare: pair(secrets, "spare")?,
+        main: public_of(secrets, "main")?,
+        spare: public_of(secrets, "spare")?,
     };
     write(into, "roots.json", &roots)
 }
 
 pub struct Change<'a> {
-    pub until: Date,
-    pub community: Option<&'a str>,
-    pub official: Option<&'a str>,
-    /// `community` and `official` are the pairs the list in force names, whose files may be long gone. Any other is a file.
+    /// A new key for the community, and the last day it signs. To go on for longer is to change it.
+    pub community: Option<(&'a str, Date)>,
+    /// `community` is the key the list in force names, whose file may be long gone. Any other is a file.
     pub revoke: &'a [String],
     pub by: &'a str,
+    pub now: u64,
 }
 
 pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, String> {
+    if change.community.is_none() && change.revoke.is_empty() {
+        return Err("name a new key for the community, or one to take back".into());
+    }
     let roots: Roots = read(folder, "roots.json")?.ok_or("write the roots first")?;
     let before = read::<Sealed>(folder, "list.json")?
         .map(|list| opened(&list, &roots).map_err(|e| format!("the list before: {e:?}")))
@@ -95,34 +99,33 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
         serial: 0,
         until: 0,
         community: None,
-        official: None,
         revoked: Vec::new(),
     });
-    let leaked = change
-        .revoke
-        .iter()
-        .map(|name| match name.as_str() {
-            "community" => in_force(keys.community.as_ref(), name),
-            "official" => in_force(keys.official.as_ref(), name),
-            _ => pair(secrets, name),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    keys.serial += 1;
-    keys.until = last_second(change.until)?;
-    if let Some(name) = change.community {
-        keys.community = Some(pair(secrets, name)?);
+    for name in change.revoke {
+        let leaked = match name.as_str() {
+            "community" => keys
+                .community
+                .clone()
+                .ok_or("the list in force names no key to take back")?,
+            _ => public_of(secrets, name)?,
+        };
+        if keys.community.as_ref() == Some(&leaked) {
+            keys.community = None;
+        }
+        keys.revoked.push(leaked);
     }
-    if let Some(name) = change.official {
-        keys.official = Some(pair(secrets, name)?);
-    }
-    keys.revoked.extend(leaked);
-    // A leaked key goes even when nothing takes its place yet.
-    let revoked = keys.revoked.clone();
-    for signing in [&mut keys.community, &mut keys.official] {
-        if signing.as_ref().is_some_and(|one| revoked.contains(one)) {
-            *signing = None;
+    if let Some((name, day)) = change.community {
+        let key = public_of(secrets, name)?;
+        if keys.community.as_ref() == Some(&key) {
+            return Err(format!("{name} is the key in force: make another"));
+        }
+        keys.community = Some(key);
+        keys.until = last_second(day)?;
+        if !(change.now..=change.now + LONGEST).contains(&keys.until) {
+            return Err(format!("{day} is past, or more than a year away"));
         }
     }
+    keys.serial += 1;
     let root = match change.by {
         "main" => &roots.main,
         "spare" => &roots.spare,
@@ -133,12 +136,6 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
     opened(&list, &roots).map_err(|e| format!("no Tisty would take that list: {e:?}"))?;
     write(folder, "list.json", &list)?;
     Ok(keys)
-}
-
-fn in_force(pair: Option<&Pair>, role: &str) -> Result<Pair, String> {
-    pair.cloned().ok_or(format!(
-        "the list in force names no {role} key to take back"
-    ))
 }
 
 fn last_second(day: Date) -> Result<u64, String> {

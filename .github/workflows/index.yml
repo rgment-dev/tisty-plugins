@@ -52,8 +52,7 @@ jobs:
           if [ -n "$last" ]; then gh release download "$last" --dir last --pattern directory.json; fi
       - id: sign
         env:
-          TISTY_COMMUNITY_ED: ${{ secrets.TISTY_COMMUNITY_ED }}
-          TISTY_COMMUNITY_PQ: ${{ secrets.TISTY_COMMUNITY_PQ }}
+          TISTY_COMMUNITY_KEY: ${{ secrets.TISTY_COMMUNITY_KEY }}
           TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
         run: |
           args=(--keys main/crates/tisty-plugin/keys --repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)

@@ -5,14 +5,17 @@ the last step.
 
 ## 1. The keys
 
-Every signature here is two, made by a **pair**: one Ed25519 key and one SLH-DSA
-key of minisign. One alone opens nothing.
+Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind. There
+are three:
 
-| Pair | What it signs | Where its secret half lives | If it is lost | If it leaks |
+| Key | What it signs | Where its secret half lives | If it is lost | If it leaks |
 | :-- | :-- | :-- | :-- | :-- |
 | `main` | The list of keys | Your password manager, never GitHub | Sign with `spare` | A new version of Tisty with new roots |
 | `spare` | The same | Another place, away from the first | Change it in the next version of Tisty | The same |
-| `community` | The index and each community plugin | The `signing` environment, below | A new pair and a new list | [Take it back](#a-key-that-leaked) |
+| `community` | The index and each community plugin | The `signing` environment, below | [Change it](#the-key-runs-out) | [Take it back](#a-key-that-leaked) |
+
+Tisty's own plugins need none: each version of Tisty takes only the copies it was
+built with.
 
 You need [minisign](https://jedisct1.github.io/minisign/) 2, and Rust. On your
 own computer, from a clone of this repository and in a folder outside any
@@ -22,24 +25,22 @@ repository and outside anything that syncs:
 cargo run --release --locked -- new-keys <folder> main spare community
 ```
 
-It asks for a password for each key, twice. Give both keys of `community` **the
-same** password, since GitHub keeps a single one for them. It leaves four files
-for each pair: `<name>.ed` and `<name>.pq` are the secrets, and the `.pub` ones
-are public.
+It asks for a password for each key, twice, and leaves two files for each:
+`<name>.secret`, and `<name>.pub`, which is public.
 
 Then, in a clone of Tisty, write the two roots and sign the first list. The day
-is the last one the community's key holds: a year is a good length.
+is the last one the community's key holds, a year away at most.
 
 ```sh
 cargo run --release --locked -- roots <folder> <tisty>/crates/tisty-plugin/keys
-cargo run --release --locked -- list <folder> <tisty>/crates/tisty-plugin/keys --until <day> --community community
+cargo run --release --locked -- list <folder> <tisty>/crates/tisty-plugin/keys --community community --until <day>
 ```
 
 Merge both files in Tisty: they are public. Tisty is built with them, and this
 repository reads the list from its `main`.
 
-Keep `main` and `spare` where the table says, and see that you can read them back
-before you delete the folder.
+Keep `main.secret` and `spare.secret`, with their passwords, where the table says,
+and see that you can read them back before you delete the folder.
 
 ## 2. The signing environment
 
@@ -48,13 +49,12 @@ before you delete the folder.
 - *Required reviewers*: none. The approval is the pull request in Tisty.
 - *Allow administrators to bypass configured protection rules*: off.
 - *Deployment branches and tags*: *Selected branches and tags*, `main`.
-- *Environment secrets*, three of them. The first two take the whole file:
+- *Environment secrets*, two of them:
 
 | Secret | What it takes |
 | :-- | :-- |
-| `TISTY_COMMUNITY_ED` | `community.ed` |
-| `TISTY_COMMUNITY_PQ` | `community.pq` |
-| `TISTY_COMMUNITY_PASSWORD` | The password of both |
+| `TISTY_COMMUNITY_KEY` | The whole of `community.secret` |
+| `TISTY_COMMUNITY_PASSWORD` | Its password |
 
 They are secrets of the environment and not of the repository, so no other job
 can read them.
@@ -168,31 +168,45 @@ cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tist
 
 ### The key runs out
 
-From 60 days before, each run of the index warns of it. Past its day nothing is
-published nor installed from the explorer; what is installed goes on. To go on
-with the same pair, sign a list with a later day. To change it, which is better:
+It lasts a year at most, and to go on is to change it. From 60 days before, each
+run of the index warns of it. Past its day nothing is published nor installed from
+the explorer; what is installed goes on.
 
-1. `new-keys <folder> community-2028`, and `list` with
-   `--community community-2028 --until <day>`.
-2. Merge the new `list.json` in Tisty, and run its *Plugin keys* workflow.
-3. Replace the three secrets of `signing`.
-4. *Seal again* each plugin, below, and run *Index*.
+1. `new-keys <folder> community-2028`, and with a root's file back in the folder,
+   `list <folder> <keys folder> --community community-2028 --until <day>`.
+2. Merge the new `list.json` in Tisty, and [hand it out](#handing-a-list-out).
+3. Replace the two secrets of `signing`, and run *Index*.
+4. *Seal again* each plugin, below. Until then the explorer leaves it out.
 
 ### A key that leaked
 
-1. Turn `TISTY_PUBLISHING` off, and delete the three secrets of `signing`.
-2. Make a new pair and sign a list that takes the old one back:
-   `list <folder> <keys folder> --until <day> --community <new> --revoke community`.
-   There `community` is the pair the list in force names, so its files are not
-   needed: only the root's, back in the folder.
-   With no new pair at hand leave `--community` out: nobody signs until there is
-   one, and what matters first is that the old one stops.
-3. Merge that `list.json` in Tisty, and run its *Plugin keys* workflow. From then
-   on each copy refuses the old key as soon as it looks for a version.
-4. Put the new pair in `signing`, turn `TISTY_PUBLISHING` on and run *Index*. It
+1. Turn `TISTY_PUBLISHING` off, and delete the two secrets of `signing`.
+2. Put a root's file back in a folder, make a new key and sign a list that takes
+   the old one back:
+   `list <folder> <keys folder> --revoke community --community <new> --until <day>`.
+   There `community` after `--revoke` is the key the list in force names, so its
+   file is not needed. With no new key at hand, `--revoke community` alone: nobody
+   signs until there is one, and what matters first is that the old one stops.
+3. Merge that `list.json` in Tisty, and [hand it out](#handing-a-list-out).
+4. Put the new key in `signing`, turn `TISTY_PUBLISHING` on and run *Index*. It
    goes out at once, without the plugins the old key sealed.
-5. *Seal again* each plugin, and run *Index* once more.
+5. *Seal again* each plugin.
 6. Look at the releases and at `results` for anything you do not recognise.
+
+### Handing a list out
+
+A new list reaches a Tisty already installed in one of three ways:
+
+- **With its daily look for a new version**, once a version of Tisty built with
+  that list is out, or its *Plugin keys* workflow is run. It asks nothing more of
+  the network.
+- **With the index**, when the person refreshes the explorer. Opening the explorer,
+  or a plugin, shows what was kept and asks for nothing.
+- **With its next version**, which is built with it.
+
+A copy from the Microsoft Store looks for its version in the Store, so the first
+way reaches it only when the Store's catalog does not answer. If that person never
+refreshes the explorer nor updates, what is left is the day the key runs out.
 
 ### Seal again
 

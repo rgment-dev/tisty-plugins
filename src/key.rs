@@ -3,17 +3,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use tempfile::TempDir;
-use tisty_plugin::twice::{Pair, Sealed};
+use tisty_plugin::sealed::{Key, Sealed};
 
-pub const ED: &str = "TISTY_COMMUNITY_ED";
-pub const PQ: &str = "TISTY_COMMUNITY_PQ";
+pub const KEY: &str = "TISTY_COMMUNITY_KEY";
 pub const PASSWORD: &str = "TISTY_COMMUNITY_PASSWORD";
 const MINISIGN: &str = "MINISIGN";
 
-/// The two secret keys that sign together, as minisign keeps them, and what opens them.
+/// A secret key as minisign keeps it, and what opens it.
 pub struct Signer {
-    ed: PathBuf,
-    pq: PathBuf,
+    key: PathBuf,
     /// None asks at the terminal, so a password is never written anywhere.
     password: Option<String>,
     _room: Option<TempDir>,
@@ -27,12 +25,10 @@ impl Signer {
     pub fn from_env() -> Result<Self, String> {
         let said = |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
         let room = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let (ed, pq) = (room.path().join("ed"), room.path().join("pq"));
-        kept(&ed, &said(ED)?)?;
-        kept(&pq, &said(PQ)?)?;
+        let key = room.path().join("key");
+        kept(&key, &said(KEY)?)?;
         Ok(Self {
-            ed,
-            pq,
+            key,
             password: Some(said(PASSWORD)?),
             _room: Some(room),
         })
@@ -40,8 +36,7 @@ impl Signer {
 
     pub fn at(folder: &Path, name: &str) -> Self {
         Self {
-            ed: folder.join(format!("{name}.ed")),
-            pq: folder.join(format!("{name}.pq")),
+            key: folder.join(format!("{name}.secret")),
             password: None,
             _room: None,
         }
@@ -49,19 +44,16 @@ impl Signer {
 
     pub fn sealed(&self, body: String) -> Result<Sealed, String> {
         let room = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let said = room.path().join("body");
+        let (said, out) = (room.path().join("body"), room.path().join("signature"));
         std::fs::write(&said, &body).map_err(|e| e.to_string())?;
-        let signed = |key: &Path| -> Result<String, String> {
-            let out = room.path().join("signature");
-            let mut asked = minisign();
-            asked.args(["-S", "-t", "tisty plugins", "-s"]).arg(key);
-            asked.arg("-m").arg(&said).arg("-x").arg(&out);
-            run(asked, self.password.as_deref())?;
-            std::fs::read_to_string(&out).map_err(|e| e.to_string())
-        };
+        let mut asked = minisign();
+        asked
+            .args(["-S", "-t", "tisty plugins", "-s"])
+            .arg(&self.key);
+        asked.arg("-m").arg(&said).arg("-x").arg(&out);
+        run(asked, self.password.as_deref())?;
         Ok(Sealed {
-            ed: signed(&self.ed)?,
-            pq: signed(&self.pq)?,
+            signature: std::fs::read_to_string(&out).map_err(|e| e.to_string())?,
             body,
         })
     }
@@ -93,45 +85,38 @@ fn kept_in_git(folder: &Path) -> bool {
     folder.ancestors().any(|one| one.join(".git").exists())
 }
 
-/// Makes the pair called `name` in `folder`. minisign asks for the password itself, unless it is to have none.
+/// Makes the key called `name` in `folder`. minisign asks for the password itself, unless it is to have none.
 pub fn made(folder: &Path, name: &str, open: bool) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let folder = std::path::absolute(folder).map_err(|e| e.to_string())?;
     if kept_in_git(&folder) {
         return Err("that folder is inside a git repository: choose one that is not".into());
     }
-    for (kind, more) in [("ed", Some("-E")), ("pq", None)] {
-        let secret = folder.join(format!("{name}.{kind}"));
-        let public = folder.join(format!("{name}.{kind}.pub"));
-        if secret.exists() || public.exists() {
-            return Err(format!("{} is there already", secret.display()));
-        }
-        if !open {
-            eprintln!("a password for {name}.{kind}:");
-        }
-        let mut asked = minisign();
-        asked.arg("-G").args(more).args(open.then_some("-W"));
-        asked.arg("-p").arg(&public).arg("-s").arg(&secret);
-        run(asked, None)?;
+    let (secret, public) = (
+        folder.join(format!("{name}.secret")),
+        folder.join(format!("{name}.pub")),
+    );
+    if secret.exists() || public.exists() {
+        return Err(format!("{} is there already", secret.display()));
     }
-    pair(&folder, name).map(drop)
+    if !open {
+        eprintln!("a password for {name}:");
+    }
+    let mut asked = minisign();
+    asked.arg("-G").args(open.then_some("-W"));
+    asked.arg("-p").arg(&public).arg("-s").arg(&secret);
+    run(asked, None)?;
+    public_of(&folder, name).map(drop)
 }
 
-pub fn pair(folder: &Path, name: &str) -> Result<Pair, String> {
-    let public = |kind: &str| -> Result<String, String> {
-        let at = folder.join(format!("{name}.{kind}.pub"));
-        let said = std::fs::read_to_string(&at).map_err(|e| format!("{}: {e}", at.display()))?;
-        let key = said.lines().nth(1).map(|one| one.trim().to_owned());
-        key.ok_or(format!("{} is not a public key", at.display()))
-    };
-    let pair = Pair {
-        ed: public("ed")?,
-        pq: public("pq")?,
-    };
-    if pair.print().is_none() {
-        return Err(format!("{name} is not an Ed25519 key and an SLH-DSA one"));
+pub fn public_of(folder: &Path, name: &str) -> Result<Key, String> {
+    let at = folder.join(format!("{name}.pub"));
+    let said = std::fs::read_to_string(&at).map_err(|e| format!("{}: {e}", at.display()))?;
+    let key = Key::new(said.lines().nth(1).unwrap_or_default().trim());
+    if key.print().is_none() {
+        return Err(format!("{} is no SLH-DSA key", at.display()));
     }
-    Ok(pair)
+    Ok(key)
 }
 
 fn kept(path: &Path, said: &str) -> Result<(), String> {

@@ -42,7 +42,7 @@ can propose a change to this one, and neither holds a token of the other.
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
    merged, and judges it once more as Tisty does when it installs one. The seal
-   carries two signatures, SLH-DSA and Ed25519, and Tisty needs both.
+   is an SLH-DSA signature, and Tisty takes no other kind.
 7. **It is published** as a release of its own, with the package as it was
    checked and its seal beside it, `<package>.zip.seal.json`. The signed index,
    `directory.json`, is made again from all of them, with the list of keys.
