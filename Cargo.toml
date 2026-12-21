@@ -12,7 +12,6 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 
-# The formats are Tisty's own, from the commit in tisty.commit: what is signed here is what the app reads.
 [dependencies]
 tisty-plugin = { git = "https://github.com/rgdevment/Tisty", rev = "81aea15277fd096331e716e86039683e681b4932" }
 jiff = "1.0"

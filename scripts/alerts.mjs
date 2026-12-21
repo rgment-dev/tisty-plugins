@@ -2,10 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// CVSS calls it high from here on.
 const HIGH = 7;
 
-/** What CodeQL found in one report: each alert, and whether it stops the plugin. */
 export function alerts(sarif) {
   return sarif.runs.flatMap((run) => {
     const rules = new Map(

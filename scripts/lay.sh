@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Lays a plugin where it builds, alone and with nothing built elsewhere.
-#   lay.sh <plugin source> <work folder>
 set -euo pipefail
 source=$1 work=$2
 

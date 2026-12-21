@@ -1,4 +1,3 @@
-/** Each permission as its manifest asks for it, with its class by Tisty's table and all it reaches: a person decides on this. */
 export function asking(asked, told) {
   const classes = new Map(told.map((one) => [one.id, one.class]));
   return asked.map((one) => {

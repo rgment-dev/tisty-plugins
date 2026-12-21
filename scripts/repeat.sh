@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# repeat.sh <tisty> <plugin source> <work folder>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tisty=$1 source=$2 work=$3

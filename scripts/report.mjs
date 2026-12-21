@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// What each check came to, in the order it is told. A check that did not run is never told as passed.
 const CHECKS = {
   build: "Built from its commit, with no network after installing",
   tested: "Its unit, integration and e2e tests, on Windows and macOS, proved by its own repository",
@@ -19,12 +18,10 @@ const INFORMS = new Set(["scorecard", "socket"]);
 const CAME = { success: "passed", failure: "failed" };
 const SAID = { passed: "passed", failed: "**failed**", unfinished: "**not run**" };
 
-/** From the `needs` of the job that tells it: what each check came to. */
 export function checked(needs) {
   const came = (name) => {
     const outputs = needs[name]?.outputs ?? {};
     if (name === "socket") return { verdict: "unfinished", said: "no account yet" };
-    // These end well even when the tool did not answer, so only what they left says it ran.
     if (name === "scorecard") {
       return outputs.score ? { verdict: "passed", said: `${outputs.score} of 10` } : { verdict: "unfinished" };
     }
@@ -40,7 +37,6 @@ export function checked(needs) {
   });
 }
 
-/** What they come to together: passed only when each one that can stop a plugin ran and passed. */
 export function together(checks) {
   const held = checks.filter((one) => !INFORMS.has(one.name));
   if (held.some((one) => one.verdict === "failed")) return "failed";
@@ -55,7 +51,6 @@ export function report(needs) {
   return ["| Check | Result |", "| :-- | :-- |", ...rows.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 }
 
-//   report.mjs <out folder>, with NEEDS
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const needs = JSON.parse(process.env.NEEDS);
   const { class: riskiest, print, size } = needs.rules?.outputs ?? {};

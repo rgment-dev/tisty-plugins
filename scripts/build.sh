@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds a plugin someone else wrote, in a container that sees its folder and nothing else.
-# Only the install reaches the network, and it runs none of the code it brings.
-#   build.sh <tisty> <work folder> <package.tar>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tisty=$(cd "$1" && pwd) work=$(cd "$2" && pwd) out=$3
@@ -20,10 +17,8 @@ has() { node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv
 
 node "$here/deps.mjs" locked "$mine"
 contained bridge npm ci --ignore-scripts --no-audit --no-fund
-# Read before any of its code runs, while what is installed is still what the registry sent.
 node "$here/deps.mjs" installed "$mine" "$tisty"
 
 if has types; then contained none npm run types; fi
 contained none npm run build
-# Kept as it was left, links included. Whoever reads it refuses a link.
 tar -C "$mine" -cf "$out" package

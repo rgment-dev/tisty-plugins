@@ -8,15 +8,12 @@ use crate::key::Signer;
 use crate::keys::Held;
 use crate::package::{admitted, facts};
 
-/// What a package is held to before it is signed, all of it said by jobs that ran none of its code.
 pub struct Checked<'a> {
     pub sha256: &'a str,
     pub manifest: &'a [u8],
     pub approved: bool,
 }
 
-/// The seal that goes beside the package, whose bytes stay as they were checked. Nothing in it is run, and it is
-/// judged once more as an install would.
 pub fn sealed(
     bytes: &[u8],
     checked: &Checked<'_>,
@@ -51,7 +48,6 @@ pub fn sealed(
     let body = to_sign(held.community()?, level, &said, &package)
         .ok_or("the seal could not be written")?;
     let seal = serde_json::to_vec(&signer.sealed(body)?).map_err(|e| e.to_string())?;
-    // The key here may not be the one the list names, and then there is nothing to publish.
     admitted(bytes, &seal, held.trust())?;
     Ok(seal)
 }

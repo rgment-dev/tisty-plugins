@@ -4,8 +4,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { asking } from "./asking.mjs";
 
-// Tisty's rules on a plugin already built, taken from Tisty itself. Reads the source and the package, and runs neither.
-//   rules.mjs <tisty> <plugin source> <package folder> <told.json>
 const [tisty, source, built, out] = process.argv.slice(2, 6).map((one) => resolve(one));
 const from = (path) => import(pathToFileURL(join(tisty, path)));
 const { atOdds, misplaced, named, unmatched } = await from("templates/plugin/tisty/check.mjs");

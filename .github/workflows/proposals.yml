@@ -1,6 +1,5 @@
 name: Watch proposals
 
-# Reads the open pull requests of Tisty through its public API, so neither repository holds a token of the other.
 on:
   workflow_dispatch:
   schedule:
@@ -19,7 +18,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      actions: write # to start a check for each proposal
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

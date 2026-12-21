@@ -22,7 +22,6 @@ export function unproved(certificate, { repository, repositoryId, commit }, test
     ...is("runnerEnvironment", "github-hosted"),
     ...is("issuer", "https://token.actions.githubusercontent.com"),
     ...(signer.startsWith(`https://github.com/${WORKFLOW}@`) ? [] : [`buildSignerURI is ${signer}`]),
-    // A commit of a fork answers under this repository's name too, so the name alone says nothing.
     ...(tester ? [] : [`buildSignerDigest is ${certificate.buildSignerDigest}, which testers.json does not take`]),
     ...(tester?.until && !(on && on <= tester.until) ? [`it was signed on ${on}, and those tests were taken until ${tester.until}`] : []),
   ].join("; ");

@@ -61,8 +61,6 @@ pub struct Offered {
     pub left_out: Vec<String>,
 }
 
-/// The newest version of each plugin. One whose seal does not hold leaves its plugin out, never the rest of the index:
-/// after a leak the index goes out before each package is sealed again.
 pub fn offered(
     published: &[Published],
     withdrawn: &[Withdrawn],
@@ -130,7 +128,6 @@ fn entry(one: &Published, repository: &str, held: &Held) -> Result<Entry, String
     })
 }
 
-// One permission may be asked for several times with another reach, and the index names it once each way.
 fn shown(asked: &[tisty_plugin::manifest::Permission]) -> Vec<Shown> {
     let mut shown: Vec<Shown> = Vec::new();
     for one in asked {
@@ -158,14 +155,12 @@ fn opened(bytes: &[u8], held: &Held) -> Result<Directory, String> {
         .map_err(|e| format!("the app would refuse it: {e:?}"))
 }
 
-// One another key signed, or dated far ahead, counts for nothing: a leaked key may have left it.
 fn last(previous: Option<&[u8]>, held: &Held) -> Option<(Directory, Sealed)> {
     let bytes = previous?;
     let keys = serde_json::from_slice::<Index>(bytes).ok()?.keys;
     Some((opened(bytes, held).ok()?, keys))
 }
 
-/// The index, signed and read back as the app reads it. None when it would say what the last one said.
 pub fn signed(
     entries: Vec<Entry>,
     withdrawn: Vec<Withdrawn>,
@@ -199,7 +194,6 @@ pub fn signed(
     Ok(Some(bytes))
 }
 
-/// Read as the app does: the keys, the signature, each entry, and the bytes and the seal each one promises.
 pub fn read(bytes: &[u8], published: &[Published], held: &Held) -> Result<Directory, String> {
     let directory = opened(bytes, held)?;
     for entry in &directory.entries {

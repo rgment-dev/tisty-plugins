@@ -72,7 +72,7 @@ test("what could reach a command, or name another plugin, is told and not built"
 });
 
 test("Tisty's own plugins are not this repository's to publish", () => {
-  const at = write(join(scratch, "official"), { "core-plugins/cerebro/manifest.json": { id: "cerebro", version: "0.4.1" }, "core-plugins/cerebro/package.json": {} });
+  const at = write(join(scratch, "official"), { "core-plugins/brain/manifest.json": { id: "brain", version: "0.4.1" }, "core-plugins/brain/package.json": {} });
   assert.deepEqual(wanted(at), { found: [], wrong: [] });
 });
 
@@ -89,7 +89,6 @@ test("a commit is a version's only when the repository's own tag names it", () =
   git(at, "tag", "v1.0.0");
   const annotated = commit("two");
   git(at, "tag", "-am", "two", "v1.1.0");
-  // As GitHub keeps a fork's: there, and under no tag.
   git(at, "update-ref", "refs/pull/1/head", commit("loose"));
   git(at, "branch", "v1.2.0");
   const address = `file://${at.replaceAll("\\", "/")}`;
@@ -276,7 +275,6 @@ test("versions are ordered as semver orders them", () => {
   }
 });
 
-// Stands for gh: it answers from a file by the path asked, and writes down each workflow it is told to start.
 const answering = (name, answers) => {
   const at = write(join(scratch, name), {
     gh: `#!/usr/bin/env node
@@ -392,7 +390,6 @@ process.stdout.write(process.env.SAID);
 test("what the proof says ran is what the check of that Tisty holds a plugin to", { skip: !TISTY && "no TISTY" }, async () => {
   const testing = join(TISTY, "templates/plugin/tisty/testing.mjs");
   if (!existsSync(testing)) {
-    // Until the pinned Tisty measures tests no proof means anything, so none may be taken.
     assert.deepEqual(JSON.parse(readFileSync(here("testers.json"), "utf8")), []);
     return;
   }
@@ -412,7 +409,6 @@ test("the proof tests.yml signs is of the bytes that are looked for here", onUni
   assert.equal(stdout, subject(7, COMMIT));
 });
 
-// Stands for github.com where git asks it: a repository of ana's with one tag.
 const remote = (name, tag) => {
   const at = write(join(scratch, name, "ana/kanban.git"), { "a.txt": "a" });
   git(at, "init", "-q");
@@ -437,10 +433,8 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   assert.match(why(free, { ID: "other" }), /names no plugin/);
   const taken = answering("gh-taken", { ...theirs, "repos/o/r/git/matching-refs/tags/kanban-v1.0.0": ["refs/tags/kanban-v1.0.0"] });
   assert.match(why(taken), /published already/);
-  // Sealing again takes one already published, and never publishes one.
   assert.equal(run("resolve.mjs", [tisty], taken, { ...named, AGAIN: "true" }).status, 0);
   assert.match(why(free, { AGAIN: "true" }), /never published/);
-  // Its name was left free, and someone else took it.
   assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8"] })), /is not the one its source.json names/);
   const later = write(join(scratch, "resolved-later"), community("kanban", { version: "1.0.1" }, { commit }));
   assert.match(run("resolve.mjs", [later], free, { ...named, VERSION: "1.0.1" }).stderr, /the tag v1.0.1 .* does not name that commit/);
@@ -457,7 +451,6 @@ const HEAD = "b".repeat(40);
 const MANIFEST = JSON.stringify({ id: "kanban", version: "1.1.0", repository: "https://github.com/ana/kanban" });
 const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT };
 
-// As the one above, but told apart by the whole path, and with bytes, errors and what it was sent.
 const gh = (name, answers) => {
   const at = write(join(scratch, name), {
     gh: `#!/usr/bin/env node
@@ -533,7 +526,6 @@ test("a version that cannot be one is answered before anything of it is built", 
   const owned = (repositoryId) => ({ ...merged("1.1.0"), [contents("source", "main")]: JSON.stringify({ repositoryId }) });
   assert.match(said("same", owned(7)), /owner=same\n/);
   assert.match(said("changed", owned(8)), /owner=changed\n/);
-  // It left Tisty, and the computers that have it would take the next one as its own.
   const published = { ...merged("1.1.0"), "GET repos/o/r/git/matching-refs/tags/kanban-v": "refs/tags/kanban-v1.0.0\n" };
   assert.match(said("left", published), /owner=changed\n/);
   assert.match(said("alike", { ...published, "GET repos/o/r/git/matching-refs/tags/kanban-v": "refs/tags/kanban-v2-v1.0.0\n" }), /owner=new\n/);

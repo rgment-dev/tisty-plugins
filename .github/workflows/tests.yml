@@ -1,13 +1,11 @@
 name: A plugin's tests
 
-# Called by a plugin's own repository, pinned to a commit testers.json takes. It reads nothing else of who calls it.
 on:
   workflow_call:
 
 permissions: {}
 
 jobs:
-  # The plugin's own code runs here, so this job can sign nothing and nothing it leaves is read.
   tests:
     name: tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -55,7 +53,6 @@ jobs:
       attestations: write
       id-token: write
     steps:
-      # The proof only tells of the machine that signs it, and a runner of one's own may be named windows-latest.
       - name: Every job of this run was on a machine of GitHub's
         env:
           GH_TOKEN: ${{ github.token }}

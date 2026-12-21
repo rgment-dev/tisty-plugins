@@ -2,16 +2,11 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as later } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-// Has VirusTotal's engines read the package. Whatever keeps them from it is told as unfinished, never as clean.
-//   antivirus.mjs <package.zip> [--required], with VIRUSTOTAL_KEY
 const API = "https://www.virustotal.com/api/v3";
-// It runs some seventy, and an answer from a handful says too little.
 const ENOUGH = 30;
-// The free key answers four times a minute, for every run at once.
 const EVERY = 60_000;
 const TIMES = 25;
 
-/** What a finished analysis comes to. One engine that says so is enough to stop. */
 export function verdict(stats) {
   const of = (...names) => names.reduce((sum, name) => sum + (stats?.[name] ?? 0), 0);
   const [bad, ran] = [of("malicious", "suspicious"), of("malicious", "suspicious", "undetected", "harmless")];
@@ -20,7 +15,6 @@ export function verdict(stats) {
   return { verdict: "passed", said: `none of ${ran} engines says a thing against it` };
 }
 
-/** Sends the package and waits for its analysis. */
 export async function scanned(bytes, key, { ask = fetch, wait = later } = {}) {
   if (!key) return { verdict: "unfinished", said: "there is no VirusTotal account yet" };
   const asked = async (path, how) => {

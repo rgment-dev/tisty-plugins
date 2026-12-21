@@ -15,16 +15,13 @@ use zip::{CompressionMethod, DateTime, ZipWriter};
 
 pub type Contents = BTreeMap<String, Vec<u8>>;
 
-/// What the jobs after the packing hold a package to.
 #[derive(Debug, Serialize)]
 pub struct Facts {
     pub id: String,
     pub version: String,
     pub sha256: String,
     pub size: u64,
-    /// What a seal is about, beside the id and the version.
     pub print: String,
-    /// The riskiest permission it asks for, by Tisty's own table.
     pub class: Class,
 }
 
@@ -50,7 +47,6 @@ fn walk(root: &Path, at: &Path, into: &mut Contents) -> Result<(), String> {
             .to_str()
             .ok_or("the package has a file whose name is not text")?
             .replace(std::path::MAIN_SEPARATOR, "/");
-        // Of the entry itself, never of what a link points at.
         let said = entry.metadata().map_err(|e| format!("{name}: {e}"))?;
         if said.is_dir() {
             walk(root, &path, into)?;
@@ -74,7 +70,6 @@ fn walk(root: &Path, at: &Path, into: &mut Contents) -> Result<(), String> {
     Ok(())
 }
 
-/// The same files always make the same bytes: sorted, with no date.
 pub fn zipped(files: &Contents) -> Result<Vec<u8>, String> {
     let plain = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
@@ -87,7 +82,6 @@ pub fn zipped(files: &Contents) -> Result<Vec<u8>, String> {
         out.write_all(bytes).map_err(|e| e.to_string())?;
     }
     let bytes = out.finish().map_err(|e| e.to_string())?.into_inner();
-    // Read back by the app's own reader, limits included.
     contents(&bytes, LIMITS).map_err(|e| e.to_string())?;
     Ok(bytes)
 }
@@ -104,7 +98,6 @@ pub fn facts(bytes: &[u8]) -> Result<Facts, String> {
     let package = Package::from_contents(contents(bytes, LIMITS).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let said = manifest::read(package.manifest()).map_err(|e| e.to_string())?;
-    // It names the release and its file, and a `+` does not survive in an address.
     if !said.version.build.is_empty() {
         return Err(format!(
             "the version {} carries build metadata, which the directory does not take",
@@ -121,14 +114,12 @@ pub fn facts(bytes: &[u8]) -> Result<Facts, String> {
     })
 }
 
-/// A build's folder as one `.zip`.
 pub fn packed(folder: &Path) -> Result<(Vec<u8>, Facts), String> {
     let bytes = zipped(&gathered(folder)?)?;
     let facts = facts(&bytes)?;
     Ok((bytes, facts))
 }
 
-/// Admitted as an install would admit it, on each system it names, and only with the seal beside it holding.
 pub fn admitted(bytes: &[u8], seal: &[u8], trust: Trust<'_>) -> Result<Admission, String> {
     let package = Package::from_contents(contents(bytes, LIMITS).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;

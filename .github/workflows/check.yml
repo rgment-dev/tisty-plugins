@@ -1,7 +1,5 @@
 name: Check a plugin
 
-# Builds one plugin from one commit and checks what comes out. Nothing in it can write, and its one secret,
-# the antivirus account, reaches only the job that sends the finished package.
 on:
   workflow_call:
     inputs:
@@ -14,19 +12,15 @@ on:
       path:
         required: true
         type: string
-      # Only the trial gives none: there is no proof to look for then, and nothing without one is signed.
       repository-id:
         required: true
         type: string
-      # Whether a package no antivirus read is stopped, or only told as not read.
       antivirus:
         required: true
         type: boolean
-      # Whether to build it twice: once merged, it has to come out the same again.
       twice:
         required: false
         type: boolean
-      # The SHA-256 of the manifest a pull request brings, to hold the author's own to it.
       manifest:
         required: false
         type: string
@@ -49,7 +43,6 @@ permissions:
   contents: read
 
 jobs:
-  # With `repeated`, the only job that runs the plugin's own code. Nothing it says is trusted: the next one reads what it left.
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -87,7 +80,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Reads the source again from its commit, and the package as data. The fingerprint everything else is held to comes from here.
   rules:
     needs: build
     runs-on: ubuntu-24.04
@@ -208,7 +200,6 @@ jobs:
           unzip -q checked/package.zip -d opened
           node scripts/browser.mjs tisty opened checked/told.json
 
-  # Runs nothing of the plugin's: it sends the package, which is to be public, and reads the answer.
   antivirus:
     needs: rules
     runs-on: ubuntu-24.04
@@ -247,7 +238,6 @@ jobs:
           ref: ${{ inputs.commit }}
           path: plugin
           persist-credentials: false
-      # An osv-scanner.toml beside the lockfile can silence it, and that folder is the author's: an empty one here wins.
       - run: touch nothing-ignored.toml
       - uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
@@ -268,7 +258,6 @@ jobs:
           ref: ${{ inputs.commit }}
           path: plugin
           persist-credentials: false
-      # Only the plugin: the rest of what is here is this repository's and has its own analysis.
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: javascript-typescript
@@ -287,7 +276,6 @@ jobs:
     outputs:
       score: ${{ steps.score.outputs.score }}
     steps:
-      # It tells about the repository, not about the package, so a low score or none never stops a plugin.
       - id: score
         continue-on-error: true
         env:

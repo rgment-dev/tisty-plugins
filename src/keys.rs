@@ -79,9 +79,7 @@ pub fn write_roots(secrets: &Path, into: &Path) -> Result<(), String> {
 }
 
 pub struct Change<'a> {
-    /// A new key for the community, and the last day it signs. To go on for longer is to change it.
     pub community: Option<(&'a str, Date)>,
-    /// `community` is the key the list in force names, whose file may be long gone. Any other is a file.
     pub revoke: &'a [String],
     pub by: &'a str,
     pub now: u64,

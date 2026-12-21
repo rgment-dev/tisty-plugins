@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Breaks the template and holds that each copy is stopped, for its own reason and before a package is left to sign.
-# Then holds that a build which reaches for the network finds none.
-#   broken.sh <tisty> <work folder>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tisty=$1 work=$2
@@ -39,7 +36,6 @@ stopped() {
 building() { "$here/build.sh" "$tisty" "$1/work" "$1/package.tar"; }
 repeating() { "$here/repeat.sh" "$tisty" "$1/source" "$1/again"; }
 
-# The install before it does reach npm, so what stops this one is the container it runs in.
 alone() {
   local doing=$1 at=$work/alone-$1
   mkdir -p "$at"

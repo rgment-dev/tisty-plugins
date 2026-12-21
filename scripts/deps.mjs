@@ -4,9 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REGISTRY = "https://registry.npmjs.org/";
 
-/** What an install could bring that the lockfile does not pin to npm's own registry. */
 export function loose(lock, files) {
-  // npm installs from a shrinkwrap before the lockfile, and what is read here is the lockfile.
   const wrong = [".npmrc", "npm-shrinkwrap.json"]
     .filter((name) => files.includes(name))
     .map((name) => `the repository has ${name}, which changes what npm installs: take it out`);
@@ -15,16 +13,13 @@ export function loose(lock, files) {
     if (at === "") continue;
     if (one.link) {
       wrong.push(`${at} links to ${one.resolved}, and a plugin builds alone`);
-    } else if (one.inBundle && !one.resolved) {
-      // It comes inside another package, under that one's hash.
-    } else if (!one.resolved?.startsWith(REGISTRY) || !one.integrity) {
+    } else if (!(one.inBundle && !one.resolved) && !(one.resolved?.startsWith(REGISTRY) && one.integrity)) {
       wrong.push(`${at} does not come from npm's registry with its hash`);
     }
   }
   return wrong;
 }
 
-// Where Node would find a package from another one: in its own folder first, and then up.
 function foundFrom(at, name, there) {
   for (let from = at; ; from = from.slice(0, Math.max(0, from.lastIndexOf("/node_modules/")))) {
     const path = `${from ? `${from}/` : ""}node_modules/${name}`;
@@ -33,7 +28,6 @@ function foundFrom(at, name, there) {
   }
 }
 
-/** Every library production needs, from what was installed and not from what the lockfile says of it. */
 export function needed(npm, installed) {
   const reached = new Set();
   const ahead = [["", npm]];
@@ -42,7 +36,6 @@ export function needed(npm, installed) {
     const peers = Object.keys(one.peerDependencies ?? {}).filter((name) => !one.peerDependenciesMeta?.[name]?.optional);
     for (const name of [...Object.keys(one.dependencies ?? {}), ...Object.keys(one.optionalDependencies ?? {}), ...peers]) {
       const path = foundFrom(at, name, (it) => installed(it) !== null);
-      // An optional one for another system is not there, and one that had to be stopped the install.
       if (!path || reached.has(path)) continue;
       reached.add(path);
       ahead.push([path, installed(path)]);
@@ -51,10 +44,8 @@ export function needed(npm, installed) {
   return reached;
 }
 
-/** The licence each bundled library really came with, against what the lockfile says of it, which its author can write. */
 export function misnamed(npm, lock, installed, licences) {
   const packages = lock.packages ?? {};
-  // The other checks pass over what the lockfile marks as only for development.
   const wrong = [...needed(npm, installed)]
     .filter((at) => !packages[at] || packages[at].dev)
     .map((at) => `${at} is needed in production, and package-lock.json does not say so: make it again with npm install`);

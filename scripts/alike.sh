@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Tells whether two builds of one commit left the same package. What cannot be built again cannot be signed again either.
-#   alike.sh <package.tar> <package.tar>
 set -euo pipefail
 at=$(mktemp -d)
 trap 'rm -rf "$at"' EXIT

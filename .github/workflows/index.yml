@@ -1,6 +1,5 @@
 name: Index
 
-# The index is made again from what is published, so a run that is skipped or lost leaves nothing out of the next one.
 on:
   workflow_dispatch:
   push:
@@ -72,7 +71,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # the releases
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -90,7 +89,6 @@ jobs:
           issued=$(jq -r '.directory.body | fromjson | .said.issued' directory/directory.json)
           gh release create "directory-$issued" directory/directory.json --title "Index $issued" --latest \
             --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
-      # Only once the index stopped naming them: a draft keeps the package as a record, and nobody can download it.
       - run: |
           node scripts/releases.mjs --withdrawn >withdrawn.tags
           while read -r tag; do

@@ -2,8 +2,6 @@ import { spawnSync } from "node:child_process";
 import { open, proposed, rules, told } from "./proposed.mjs";
 import { asked } from "./wanted.mjs";
 
-// Starts a check for each open pull request of Tisty that proposes a plugin and has no answer under today's rules.
-//   proposals.mjs, with GITHUB_REPOSITORY and a token that may start a workflow
 const AT_ONCE = 5;
 const TRIES = 3;
 const HOUR = 3_600_000;
@@ -15,7 +13,6 @@ const runs = asked(
   '.workflow_runs[] | "\\(.status) \\(.created_at) \\(.display_title)"',
 ).map((line) => /^(\S+) (\S+) (.*)$/.exec(line).slice(1));
 
-// One with no answer is tried again, an hour apart and a few times a day: what failed may be a service that was down.
 const waits = (title) => {
   const own = runs.filter(([, , one]) => one === title);
   return (
@@ -23,7 +20,6 @@ const waits = (title) => {
   );
 };
 
-// A refusal rests on what lies outside the pull request, as a commit its author had not pushed yet, so it is looked at again.
 const settled = (last) =>
   last?.tisty === today && last.verdict !== "unfinished" && !last.checks.some((one) => one.name === "source" && one.verdict === "failed");
 

@@ -155,6 +155,7 @@ computer that already has it.
   the whole road on Tisty's template with a key that is thrown away, and on
   broken copies that must not pass.
 - `docs/setup.md`: the keys, the environment and the settings.
+- `docs/design.md`: what each script does, and why it is done that way.
 
 To run the trial on Linux, with Docker, Rust, Node 22 and minisign 2, and a clone of Tisty
 at the commit in `tisty.commit` where `npm ci --ignore-scripts` was run:

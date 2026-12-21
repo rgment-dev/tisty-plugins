@@ -1,7 +1,6 @@
 name: Publish a plugin
 run-name: ${{ inputs.id }} ${{ inputs.version }} ${{ inputs.commit }}
 
-# One version of one plugin. The inputs only name it: where it comes from is what main of Tisty says.
 on:
   workflow_dispatch:
     inputs:
@@ -53,7 +52,6 @@ jobs:
           AGAIN: ${{ inputs.again }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/resolve.mjs main
-      # What was merged in Tisty, kept for the signing to hold the package to, and the list of keys in force.
       - id: merged
         env:
           ID: ${{ inputs.id }}
@@ -82,7 +80,6 @@ jobs:
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
-  # The only job that sees the key. It runs nothing but this repository's own signer, which reads the package as data.
   sign:
     needs: [resolve, check]
     if: vars.TISTY_PUBLISHING == 'on' && needs.check.outputs.tested == 'passed'
@@ -93,7 +90,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Built with no cache another job could have written, and before the key is in reach.
       - run: cargo build --release --locked
       - uses: ./.github/actions/minisign
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -137,8 +133,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # the release
-      actions: write # to start the index
+      contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -151,7 +147,6 @@ jobs:
         with:
           name: checked
           path: checked
-      # The package stays as it was published: only the seal beside it is replaced.
       - if: inputs.again
         env:
           ID: ${{ inputs.id }}

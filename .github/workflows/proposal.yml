@@ -1,8 +1,6 @@
 name: Check a proposal
 run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }}
 
-# Checks what a pull request of Tisty proposes before it is merged, and tells the result in public. It signs nothing:
-# once merged, the version is built and checked again.
 on:
   workflow_dispatch:
     inputs:
@@ -65,14 +63,13 @@ jobs:
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
-  # Runs nothing of the plugin's. It reads what the report left, and writes only to the branch of results.
   tell:
     needs: [resolve, check]
     if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # the branch of results
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

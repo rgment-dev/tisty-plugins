@@ -8,10 +8,10 @@ use tisty_directory::key::{Signer, made};
 use tisty_directory::keys::{Change, Held, next, write_roots};
 use tisty_directory::package::{Contents, admitted, packed, zipped};
 use tisty_directory::sign::{Checked, sealed};
-use tisty_plugin::Refusal;
 use tisty_plugin::directory::{Index, delivered};
 use tisty_plugin::package::sha256;
 use tisty_plugin::trust::Provenance;
+use tisty_plugin::{RESERVED_IDS, Refusal};
 
 const REPOSITORY: &str = "rgdevment/tisty-plugins";
 const NOW: u64 = 1_800_000_000;
@@ -34,7 +34,6 @@ fn list(secrets: &Path, into: &Path, community: &str, revoke: &[&str], by: &str)
     next(secrets, into, &change).unwrap();
 }
 
-// Made with minisign for this run alone and forgotten with it.
 static MADE: LazyLock<Made> = LazyLock::new(|| {
     let secrets = tempfile::tempdir().unwrap();
     for name in ["main", "spare", "community", "next"] {
@@ -172,7 +171,6 @@ fn a_package_past_two_megabytes_is_not_packed() {
         written("kanban-board", "1.0.0", "MIT", ""),
     )
     .unwrap();
-    // Bytes no compression makes smaller.
     let noise: Vec<u8> = (0u32..70_000)
         .flat_map(|at| sha256(&at.to_le_bytes()).into_bytes())
         .collect();
@@ -314,13 +312,18 @@ fn a_risky_or_critical_permission_waits_for_a_moderator_and_then_is_reviewed() {
 #[test]
 fn an_id_of_tistys_own_is_never_sealed_here_even_approved() {
     let held = held(&MADE.first);
-    let posing = case("cerebro", "9.0.0", "");
-    let approved = Checked {
-        approved: true,
-        ..posing.checked()
-    };
+    for id in RESERVED_IDS {
+        let posing = case(id, "9.0.0", "");
+        let approved = Checked {
+            approved: true,
+            ..posing.checked()
+        };
 
-    assert!(sealed(&posing.bytes, &approved, &held, &signer("community")).is_err());
+        assert!(
+            sealed(&posing.bytes, &approved, &held, &signer("community")).is_err(),
+            "{id}"
+        );
+    }
 }
 
 #[test]
@@ -437,7 +440,6 @@ fn after_a_leak_the_index_goes_out_at_once_and_each_plugin_comes_back_once_seale
     published[1] = case("kanban-board", "1.1.0", "").published(&after, "next");
     let whole = index(&published, &after, "next", Some(&empty)).unwrap();
     let entry = &read(&whole, &published, &after).unwrap().entries[0];
-    // The version nobody sealed again is no longer vouched for.
     assert_eq!((entry.version.as_str(), entry.prints.len()), ("1.1.0", 1));
 }
 
@@ -530,7 +532,6 @@ fn the_key_in_force_is_taken_back_with_nothing_but_a_root_at_hand() {
     assert_eq!(keys.revoked, [before.community.unwrap()]);
     assert_eq!((keys.community, keys.until), (None, before.until));
     assert!(held(&into).community().is_err());
-    // There is none left to take back.
     assert!(next(only_root.path(), into.path(), &change).is_err());
 }
 

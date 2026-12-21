@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Holds a built package to Tisty's rules and packs it. Runs nothing of the plugin's: it only reads.
-#   judge.sh <tisty> <plugin source> <package.tar> <out folder>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tisty=$1 source=$2 built=$3 out=$4

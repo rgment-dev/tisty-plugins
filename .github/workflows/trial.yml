@@ -1,6 +1,5 @@
 name: Trial
 
-# The whole road on Tisty's own template, with a key made here and thrown away, and three broken copies that must not pass.
 on:
   push:
     branches: [main]

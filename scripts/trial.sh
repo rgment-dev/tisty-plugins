@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Seals the template's package with keys made here and thrown away, and reads the index back as the app does.
-#   trial.sh <tisty> <package.zip> <sha256>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tisty=$1 package=$2 sha256=$3
@@ -10,7 +8,6 @@ directory() { cargo run -q --locked -- "$@"; }
 
 TISTY_COMMUNITY_PASSWORD=$(openssl rand -hex 16)
 directory new-keys "$at/secrets" main spare --no-password
-# With a password, as the real one has, so the signer is seen to open it.
 printf '%s\n%s\n' "$TISTY_COMMUNITY_PASSWORD" "$TISTY_COMMUNITY_PASSWORD" |
   "${MINISIGN:-minisign}" -G -p "$at/secrets/community.pub" -s "$at/secrets/community.secret" >/dev/null
 mkdir "$at/keys" "$at/packages"

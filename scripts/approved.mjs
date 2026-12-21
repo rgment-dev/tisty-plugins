@@ -3,8 +3,6 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { file, owner, proposed, proposing, resultAt, TISTY, told, touched } from "./proposed.mjs";
 import { asked, askedOnce } from "./wanted.mjs";
 
-// Holds a merged version to how it was merged, before the key is in reach. Whatever cannot be shown stops it.
-//   approved.mjs <merged manifest.json>, with ID, VERSION, COMMIT, CLASS, PRINT and GITHUB_REPOSITORY
 const { ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print } = process.env;
 const ASKED_FOR = new Set(["risky", "critical"]);
 const VERDICTS = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
@@ -16,7 +14,6 @@ const stop = (why) => {
 const line = (text, ...names) => Object.fromEntries(text.split(" ").map((word, at) => [names[at], word]));
 
 const manifest = createHash("sha256").update(readFileSync(process.argv[2])).digest("hex");
-// A result never lets a version through: it can only stop one that comes out other than it was told.
 const last = told({ id, manifest, commit });
 if (last?.verdict !== "passed") stop(`${resultAt({ id, manifest, commit })} does not say it passed before it was merged`);
 if (last.print !== print) stop("the package built now is not the one checked before it was merged");

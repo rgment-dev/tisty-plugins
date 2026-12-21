@@ -3,13 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { RESULTS, resultAt, rules } from "./proposed.mjs";
 import { together } from "./report.mjs";
 
-// Tells in public what the check of a pull request came to, on a branch that holds nothing else.
-//   result.mjs <report.json>, with what proposal.mjs left in ID, VERSION, COMMIT, MANIFEST, OWNER, VERDICT and SAID, and RUN
 const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, GITHUB_REPOSITORY } = process.env;
 const TIMES = 5;
 
 const source = { name: "source", verdict: VERDICT || "passed", said: SAID || "", what: "The version is new, and its tag in the author's repository names the commit" };
-// With no report the checks never got to say anything, and that is not passing.
 const came = existsSync(process.argv[2]) ? JSON.parse(readFileSync(process.argv[2], "utf8")) : { checks: [] };
 const result = {
   v: 1,
@@ -19,7 +16,6 @@ const result = {
   commit,
   tisty: rules(),
   verdict: VERDICT || (came.checks.length > 0 ? together(came.checks) : "unfinished"),
-  // `changed` when it leaves the repository Tisty names: that asks for a moderator whatever its permissions are.
   owner,
   class: came.class || null,
   print: came.print || null,
@@ -58,7 +54,6 @@ for (let left = TIMES; ; left -= 1) {
     }
     break;
   } catch (error) {
-    // Another run wrote to the branch in between.
     if (left <= 1) throw error;
     console.error(error.message);
   }

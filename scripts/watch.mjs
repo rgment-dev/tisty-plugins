@@ -1,8 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { asked, isWithdrawn, tagOf, titleOf, wanted, withdrawals } from "./wanted.mjs";
 
-// Starts a run for each version main of Tisty names that has none yet. One that failed is not tried again by itself.
-//   watch.mjs <tisty>, with GITHUB_REPOSITORY and a token that may start a workflow
 const { found, wrong } = wanted(process.argv[2]);
 for (const one of wrong) console.log(`::warning::${one}`);
 

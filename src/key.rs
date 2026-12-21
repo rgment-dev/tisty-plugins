@@ -9,10 +9,8 @@ pub const KEY: &str = "TISTY_COMMUNITY_KEY";
 pub const PASSWORD: &str = "TISTY_COMMUNITY_PASSWORD";
 const MINISIGN: &str = "MINISIGN";
 
-/// A secret key as minisign keeps it, and what opens it.
 pub struct Signer {
     key: PathBuf,
-    /// None asks at the terminal, so a password is never written anywhere.
     password: Option<String>,
     _room: Option<TempDir>,
 }
@@ -68,7 +66,6 @@ fn run(mut asked: Command, password: Option<&str>) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("minisign could not be run: {e}"))?;
     if let (Some(password), Some(mut into)) = (password, child.stdin.take()) {
-        // A key made with no password closes the door before reading one.
         let _ = writeln!(into, "{password}");
     }
     let done = child.wait_with_output().map_err(|e| e.to_string())?;
@@ -85,7 +82,6 @@ fn kept_in_git(folder: &Path) -> bool {
     folder.ancestors().any(|one| one.join(".git").exists())
 }
 
-/// Makes the key called `name` in `folder`. minisign asks for the password itself, unless it is to have none.
 pub fn made(folder: &Path, name: &str, open: bool) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let folder = std::path::absolute(folder).map_err(|e| e.to_string())?;

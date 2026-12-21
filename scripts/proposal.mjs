@@ -2,8 +2,6 @@ import { appendFileSync } from "node:fs";
 import { compared, file, owner, proposed, TISTY } from "./proposed.mjs";
 import { asked, estranged, isWithdrawn, tagOf, withdrawals } from "./wanted.mjs";
 
-// What a pull request proposes, and whether it can be a version at all before anything of it is built.
-//   ID, HEAD and GITHUB_REPOSITORY in the environment
 const { ID: id, HEAD: head } = process.env;
 const one = proposed(id, head);
 
