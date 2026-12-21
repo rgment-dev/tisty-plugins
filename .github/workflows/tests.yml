@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: rgdevment/Tisty
-          ref: 4573f6f0b2649cf40e4758783ecd24c0da58547e
+          ref: 0e6e212d96e22ab35b5980120d390b0e3831fe68
           path: tisty
           sparse-checkout: templates/plugin/tisty
           persist-credentials: false

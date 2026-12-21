@@ -656,7 +656,7 @@ dependencies = [
 [[package]]
 name = "tisty-plugin"
 version = "0.1.0"
-source = "git+https://github.com/rgdevment/Tisty?rev=4573f6f0b2649cf40e4758783ecd24c0da58547e#4573f6f0b2649cf40e4758783ecd24c0da58547e"
+source = "git+https://github.com/rgdevment/Tisty?rev=0e6e212d96e22ab35b5980120d390b0e3831fe68#0e6e212d96e22ab35b5980120d390b0e3831fe68"
 dependencies = [
  "base64",
  "minisign-verify",
