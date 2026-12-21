@@ -87,8 +87,9 @@ package could still be downloaded. Delete the draft when you are done.
 
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
-publishing and the index, which makes it the switch to pull if something looks
-wrong.
+signing, the publishing and the index, so it is the switch to pull if the key or
+this repository looks wrong. **It stops withdrawals too:** if what is wrong is a
+plugin, leave it on, withdraw the plugin, and wait for the index to run.
 
 Then *Actions › Index › Run workflow*. It leaves a release with an empty,
 signed `directory.json`. To see that it holds under your root:
@@ -101,10 +102,14 @@ cargo run --release --locked -- open directory.json . --root <root>
 ## Later
 
 - **Withdraw a plugin:** add it to `withdrawn.json` on `main`, and take its
-  manifest out of Tisty. The index runs by itself.
+  manifest out of Tisty. The index runs by itself, and ends in red if it was
+  asked to withdraw something that was never published.
 - **Change the signing key:** put `root.seed` back in a folder, run `new-key`
-  there, and replace the secret and the variable. The root stays, so Tisty needs
-  no change.
+  there, replace the secret and the variable, and run the index, which is signed
+  again with the new key. The root stays, so Tisty needs no change. If the old
+  key **leaked**, that is not enough: a Tisty already installed goes on trusting
+  it until a new version of Tisty takes it back, and from then on each package it
+  sealed is refused too, so each plugin needs a new version here first.
 - **Take newer rules from Tisty:** put the commit in `tisty.commit` and in both
   lines of `Cargo.toml`, run `cargo update -p tisty-plugin -p tisty-share-proto`,
   and let the trial pass.
