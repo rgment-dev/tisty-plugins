@@ -14,6 +14,10 @@ on:
       commit:
         required: true
         type: string
+      again:
+        description: Seal again a version already published
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,15 +49,17 @@ jobs:
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
+          AGAIN: ${{ inputs.again }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/resolve.mjs main
-      # What was merged in Tisty, kept for the signing to hold the package to.
+      # What was merged in Tisty, kept for the signing to hold the package to, and the list of keys in force.
       - id: merged
         env:
           ID: ${{ inputs.id }}
         run: |
-          mkdir merged
+          mkdir -p merged/keys
           cp "main/community-plugins/$ID/manifest.json" merged/manifest.json
+          cp main/crates/tisty-plugin/keys/{roots,list}.json merged/keys/
           echo "manifest=$(sha256sum merged/manifest.json | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -81,14 +87,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: signing
-    outputs:
-      sha256: ${{ steps.sign.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Built with no cache another job could have written, and before the key is in reach.
       - run: cargo build --release --locked
+      - uses: ./.github/actions/minisign
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: checked
@@ -106,20 +111,18 @@ jobs:
           PRINT: ${{ needs.check.outputs.print }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/approved.mjs merged/manifest.json
-      - id: sign
-        env:
-          TISTY_DIRECTORY_KEY: ${{ secrets.TISTY_DIRECTORY_KEY }}
-          TISTY_DIRECTORY_CERTIFICATE: ${{ vars.TISTY_DIRECTORY_CERTIFICATE }}
+      - env:
+          TISTY_COMMUNITY_ED: ${{ secrets.TISTY_COMMUNITY_ED }}
+          TISTY_COMMUNITY_PQ: ${{ secrets.TISTY_COMMUNITY_PQ }}
+          TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.check.outputs.sha256 }}
           APPROVED: ${{ steps.approved.outputs.approved }}
         run: |
-          args=(--sha256 "$SHA256" --manifest merged/manifest.json)
+          args=(--keys merged/keys --sha256 "$SHA256" --manifest merged/manifest.json)
           mkdir signed
-          target/release/tisty-directory sign checked/package.zip "signed/$ID-$VERSION.zip" "${args[@]}" $APPROVED >facts.json
-          cat facts.json
-          echo "sha256=$(jq -r .sha256 facts.json)" >>"$GITHUB_OUTPUT"
+          target/release/tisty-directory seal checked/package.zip "signed/$ID-$VERSION.zip.seal.json" "${args[@]}" $APPROVED
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed
@@ -143,16 +146,32 @@ jobs:
         with:
           name: signed
           path: signed
-      - env:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked
+          path: checked
+      # The package stays as it was published: only the seal beside it is replaced.
+      - if: inputs.again
+        env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
+        run: |
+          gh release download "$ID-v$VERSION" --dir published --pattern "$ID-$VERSION.zip"
+          echo "$SHA256  published/$ID-$VERSION.zip" | sha256sum --check
+          gh release upload "$ID-v$VERSION" "signed/$ID-$VERSION.zip.seal.json" --clobber
+      - if: ${{ !inputs.again }}
+        env:
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
           REPOSITORY: ${{ needs.resolve.outputs.repository }}
-          SHA256: ${{ needs.sign.outputs.sha256 }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
           REPORT: ${{ needs.check.outputs.report }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           package="signed/$ID-$VERSION.zip"
+          mv checked/package.zip "$package"
           echo "$SHA256  $package" | sha256sum --check
           {
             echo "Built from [\`${COMMIT:0:12}\`](https://github.com/$REPOSITORY/tree/$COMMIT) by [this run]($RUN)."
@@ -161,5 +180,5 @@ jobs:
             echo
             echo "The checks look for known problems and can miss others. They are no endorsement: its author answers for it."
           } >notes.md
-          gh release create "$ID-v$VERSION" "$package" --title "$ID $VERSION" --notes-file notes.md --latest=false
+          gh release create "$ID-v$VERSION" "$package" "$package.seal.json" --title "$ID $VERSION" --notes-file notes.md --latest=false
       - run: gh workflow run index.yml

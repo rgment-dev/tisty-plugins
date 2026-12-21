@@ -5,10 +5,10 @@ use std::path::Path;
 use serde::Serialize;
 use tisty_plugin::archive::{LIMITS, contents};
 use tisty_plugin::manifest::{self, Manifest};
-use tisty_plugin::package::{LISTING, Package, REVIEW, sha256};
+use tisty_plugin::package::{Package, sha256};
 use tisty_plugin::permission::Class;
 use tisty_plugin::runs::Here;
-use tisty_plugin::trust::{Provenance, Roots};
+use tisty_plugin::trust::{Trust, vouched};
 use tisty_plugin::{Admission, admit_on};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
@@ -22,7 +22,7 @@ pub struct Facts {
     pub version: String,
     pub sha256: String,
     pub size: u64,
-    /// What a review signs, beside the id and the version.
+    /// What a seal is about, beside the id and the version.
     pub print: String,
     /// The riskiest permission it asks for, by Tisty's own table.
     pub class: Class,
@@ -121,39 +121,27 @@ pub fn facts(bytes: &[u8]) -> Result<Facts, String> {
     })
 }
 
-/// A build's folder as one `.zip` with no seal on it: only what signs may add one.
+/// A build's folder as one `.zip`.
 pub fn packed(folder: &Path) -> Result<(Vec<u8>, Facts), String> {
-    let files = gathered(folder)?;
-    for seal in [REVIEW, LISTING] {
-        if files.keys().any(|one| one.eq_ignore_ascii_case(seal)) {
-            return Err(format!("the build carries {seal}, which only Tisty adds"));
-        }
-    }
-    let bytes = zipped(&files)?;
+    let bytes = zipped(&gathered(folder)?)?;
     let facts = facts(&bytes)?;
     Ok((bytes, facts))
 }
 
-/// Admitted as an install would admit it, on each system it names, and only with the directory's seal in it.
-pub fn admitted(bytes: &[u8], roots: Roots<'_>) -> Result<Admission, String> {
+/// Admitted as an install would admit it, on each system it names, and only with the seal beside it holding.
+pub fn admitted(bytes: &[u8], seal: &[u8], trust: Trust<'_>) -> Result<Admission, String> {
     let package = Package::from_contents(contents(bytes, LIMITS).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    if package.listing().is_none() {
-        return Err("the package carries no seal of the directory".into());
-    }
     let said = manifest::read(package.manifest()).map_err(|e| e.to_string())?;
+    let refused = |e: tisty_plugin::Refusal| format!("{}: {e}", said.id);
+    let vouched = vouched(&package, Some(seal), trust).map_err(refused)?;
     let mut admission = None;
     for system in &said.platforms {
         let here = Here {
             system: Some(*system),
             ..Here::now()
         };
-        admission =
-            Some(admit_on(&package, roots, &[], &here).map_err(|e| format!("{}: {e}", said.id))?);
+        admission = Some(admit_on(&package, vouched.clone(), &here).map_err(refused)?);
     }
-    let admission = admission.ok_or("the manifest names no system")?;
-    if admission.provenance() < Provenance::Listed {
-        return Err("the directory's seal does not list the package".into());
-    }
-    Ok(admission)
+    admission.ok_or("the manifest names no system".to_owned())
 }

@@ -19,7 +19,7 @@ stopped() {
     echo "x  $broken: nothing was broken"
     return 1
   fi
-  if ! { "$here/lay.sh" "$tisty" "$at/source" "$at/work" && "$here/build.sh" "$tisty" "$at/work" "$at/package.tar"; } >"$at/build.log" 2>&1; then
+  if ! { "$here/lay.sh" "$at/source" "$at/work" && "$here/build.sh" "$tisty" "$at/work" "$at/package.tar"; } >"$at/build.log" 2>&1; then
     echo "x  $broken: it did not even build"
     cat "$at/build.log"
     return 1
@@ -42,7 +42,7 @@ alone() {
   mkdir -p "$at"
   cp -R "$tisty/templates/plugin" "$at/source"
   sed -i '1i await fetch("https://registry.npmjs.org/").then(() => console.log("REACHED"), (why) => { console.log("UNREACHABLE", why.cause?.code); process.exit(1); });' "$at/source/build.mjs"
-  "$here/lay.sh" "$tisty" "$at/source" "$at/work"
+  "$here/lay.sh" "$at/source" "$at/work"
   if "$here/build.sh" "$tisty" "$at/work" "$at/package.tar" >"$at/build.log" 2>&1 || ! grep -q '^UNREACHABLE' "$at/build.log"; then
     echo "x  alone: the build was not cut off from the network"
     cat "$at/build.log"

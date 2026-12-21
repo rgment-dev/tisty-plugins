@@ -2,16 +2,22 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jiff::Timestamp;
+use tisty_directory::index::Published;
 use tisty_directory::key::{self, Signer};
-use tisty_directory::sign::{Checked, signed};
-use tisty_directory::{MAKER_ROOT, index, package};
-use tisty_plugin::trust::Roots;
+use tisty_directory::keys::{self, Change, Held};
+use tisty_directory::sign::{Checked, sealed};
+use tisty_directory::{index, package};
+use tisty_plugin::directory::seal_of;
 
 const USAGE: &str = "tisty-directory pack <folder> <out.zip>
-tisty-directory sign <package.zip> <out.zip> --sha256 <hex> --manifest <file> [--review <file>] [--approved]
-tisty-directory index <folder of zips> <out.json> --repository <owner/name> --withdrawn <file> [--previous <file>]
-tisty-directory open <directory.json> <folder of zips> --root <root>
-tisty-directory new-key <folder>";
+tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved]
+tisty-directory index <folder of zips and seals> <out.json> --keys <folder> --repository <owner/name> --withdrawn <file> [--previous <file>]
+tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
+
+On the maker's own computer, away from any server:
+tisty-directory new-keys <folder> <name>... [--no-password]
+tisty-directory roots <folder> <keys folder>
+tisty-directory list <folder> <keys folder> --until <day> [--community <name>] [--official <name>] [--revoke <name>]... [--by main|spare]";
 
 struct Said(Vec<String>);
 
@@ -50,14 +56,35 @@ fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|e| format!("{path}: {e}"))
 }
 
-fn zips(folder: &str) -> Result<Vec<Vec<u8>>, String> {
+fn now() -> Result<u64, String> {
+    u64::try_from(Timestamp::now().as_second()).map_err(|e| e.to_string())
+}
+
+fn held(said: &mut Said) -> Result<Held, String> {
+    let held = Held::at(Path::new(&said.needed("--keys")?), now()?)?;
+    if let Some(soon) = held.runs_out() {
+        eprintln!("::warning::{soon}");
+    }
+    Ok(held)
+}
+
+fn published(folder: &str) -> Result<Vec<Published>, String> {
     let mut paths: Vec<PathBuf> = std::fs::read_dir(folder)
         .map_err(|e| format!("{folder}: {e}"))?
         .map(|one| one.map(|it| it.path()).map_err(|e| e.to_string()))
         .collect::<Result<_, _>>()?;
     paths.retain(|one| one.extension().is_some_and(|it| it == "zip"));
     paths.sort();
-    paths.iter().map(read).collect()
+    let mut all = Vec::new();
+    for zip in paths {
+        let seal = PathBuf::from(seal_of(&zip.to_string_lossy()));
+        let seal = seal.exists().then(|| read(&seal)).transpose()?;
+        all.push(Published {
+            zip: read(&zip)?,
+            seal,
+        });
+    }
+    Ok(all)
 }
 
 fn pack(said: Said) -> Result<String, String> {
@@ -67,57 +94,97 @@ fn pack(said: Said) -> Result<String, String> {
     serde_json::to_string(&facts).map_err(|e| e.to_string())
 }
 
-fn sign(mut said: Said) -> Result<String, String> {
+fn seal(mut said: Said) -> Result<String, String> {
+    let held = held(&mut said)?;
     let sha256 = said.needed("--sha256")?;
     let manifest = read(said.needed("--manifest")?)?;
-    let review = said.option("--review")?.map(read).transpose()?;
     let approved = said.flag("--approved");
     let [package, out] = said.rest()?;
     let checked = Checked {
         sha256: &sha256,
         manifest: &manifest,
-        review: review.as_deref(),
         approved,
-        maker: MAKER_ROOT,
     };
-    let bytes = signed(&read(package)?, &checked, &Signer::from_env()?)?;
-    write(&out, &bytes)?;
-    serde_json::to_string(&package::facts(&bytes)?).map_err(|e| e.to_string())
+    let seal = sealed(&read(&package)?, &checked, &held, &Signer::from_env()?)?;
+    write(&out, &seal)?;
+    Ok(format!("sealed {package}"))
 }
 
 fn indexed(mut said: Said) -> Result<String, String> {
+    let held = held(&mut said)?;
     let repository = said.needed("--repository")?;
     let withdrawn = index::withdrawals(&read(said.needed("--withdrawn")?)?)?;
     let previous = said.option("--previous")?.map(read).transpose()?;
     let [folder, out] = said.rest()?;
-    let signer = Signer::from_env()?;
-    let packages = zips(&folder)?;
-    let roots = Roots {
-        maker: MAKER_ROOT,
-        directory: signer.root(),
-    };
-    let entries = index::entries(&packages, &withdrawn, &repository, roots)?;
-    let offered = entries.len();
-    let now = u64::try_from(Timestamp::now().as_second()).map_err(|e| e.to_string())?;
-    match index::signed(entries, previous.as_deref(), &packages, now, &signer)? {
+    let packages = published(&folder)?;
+    let offered = index::offered(&packages, &withdrawn, &repository, &held)?;
+    for one in &offered.left_out {
+        eprintln!("::warning::left out of the index: {one}");
+    }
+    let count = offered.entries.len();
+    let signed = index::signed(
+        offered.entries,
+        withdrawn,
+        previous.as_deref(),
+        &packages,
+        &held,
+        &Signer::from_env()?,
+    )?;
+    match signed {
         Some(bytes) => {
             write(&out, &bytes)?;
-            Ok(format!("signed, with {offered} plugins"))
+            Ok(format!("signed, with {count} plugins"))
         }
         None => Ok("unchanged".into()),
     }
 }
 
 fn open(mut said: Said) -> Result<String, String> {
-    let root = said.needed("--root")?;
+    let held = held(&mut said)?;
     let [directory, folder] = said.rest()?;
-    let directory = index::read(&read(directory)?, &root, &zips(&folder)?)?;
+    let directory = index::read(&read(directory)?, &published(&folder)?, &held)?;
     serde_json::to_string_pretty(&directory).map_err(|e| e.to_string())
 }
 
-fn new_key(said: Said) -> Result<String, String> {
-    let [folder] = said.rest()?;
-    key::made(Path::new(&folder), Timestamp::now())
+fn new_keys(mut said: Said) -> Result<String, String> {
+    let open = said.flag("--no-password");
+    let mut names = said.0.into_iter();
+    let folder = names.next().ok_or(USAGE)?;
+    let names: Vec<String> = names.collect();
+    if names.is_empty() {
+        return Err(USAGE.into());
+    }
+    for name in &names {
+        key::made(Path::new(&folder), name, open)?;
+    }
+    Ok(format!("made {} in {folder}", names.join(", ")))
+}
+
+fn roots(said: Said) -> Result<String, String> {
+    let [secrets, into] = said.rest()?;
+    keys::write_roots(Path::new(&secrets), Path::new(&into))?;
+    Ok(format!("wrote {into}/roots.json"))
+}
+
+fn list(mut said: Said) -> Result<String, String> {
+    let until = said.needed("--until")?;
+    let until = until.parse().map_err(|_| format!("{until} is no day"))?;
+    let (community, official) = (said.option("--community")?, said.option("--official")?);
+    let mut revoke = Vec::new();
+    while let Some(one) = said.option("--revoke")? {
+        revoke.push(one);
+    }
+    let by = said.option("--by")?.unwrap_or("main".to_owned());
+    let [secrets, folder] = said.rest()?;
+    let change = Change {
+        until,
+        community: community.as_deref(),
+        official: official.as_deref(),
+        revoke: &revoke,
+        by: &by,
+    };
+    let keys = keys::next(Path::new(&secrets), Path::new(&folder), &change)?;
+    Ok(format!("signed list {} with {by}", keys.serial))
 }
 
 fn main() -> ExitCode {
@@ -130,10 +197,12 @@ fn main() -> ExitCode {
     let said = Said(args);
     let done = match command.as_str() {
         "pack" => pack(said),
-        "sign" => sign(said),
+        "seal" => seal(said),
         "index" => indexed(said),
         "open" => open(said),
-        "new-key" => new_key(said),
+        "new-keys" => new_keys(said),
+        "roots" => roots(said),
+        "list" => list(said),
         _ => Err(USAGE.to_owned()),
     };
     match done {

@@ -8,8 +8,8 @@ import { asking } from "./asking.mjs";
 //   rules.mjs <tisty> <plugin source> <package folder> <told.json>
 const [tisty, source, built, out] = process.argv.slice(2, 6).map((one) => resolve(one));
 const from = (path) => import(pathToFileURL(join(tisty, path)));
-const { atOdds, misplaced, named, unmatched } = await from("scripts/check-plugin.mjs");
-const { amissIn, sourcesOf, unsaid } = await from("app/scripts/plugin-deps.mjs");
+const { atOdds, misplaced, named, unmatched } = await from("templates/plugin/tisty/check.mjs");
+const { amissIn, sourcesOf, unsaid } = await from("templates/plugin/tisty/deps.mjs");
 
 const failed = [];
 const step = (name, wrong) => {

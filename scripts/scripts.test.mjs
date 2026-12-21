@@ -37,14 +37,7 @@ test("everything takes Tisty from the same commit", () => {
   const commit = readFileSync(here("tisty.commit"), "utf8").trim();
   assert.match(commit, /^[0-9a-f]{40}$/);
   const revs = [...readFileSync(here("Cargo.toml"), "utf8").matchAll(/rev = "([^"]+)"/g)].map(([, rev]) => rev);
-  assert.deepEqual(revs, [commit, commit]);
-});
-
-test("the maker's root is the one Tisty compiles in", { skip: !TISTY && "TISTY names no checkout" }, () => {
-  const root = (text) => /MAKER_ROOT: &str = "([^"]+)"/.exec(text)?.[1];
-  const app = root(readFileSync(join(TISTY, "crates/tisty-core/src/guide_seal.rs"), "utf8"));
-  assert.ok(app);
-  assert.equal(root(readFileSync(here("src/lib.rs"), "utf8")), app);
+  assert.deepEqual(revs, [commit]);
 });
 
 const COMMIT = "a".repeat(40);
@@ -128,10 +121,10 @@ test("a withdrawal that names nothing published is told", () => {
 const locked = (at, one) => ({ lockfileVersion: 3, packages: { "": {}, [at]: one } });
 const NPM = "https://registry.npmjs.org/sigma/-/sigma-4.0.6.tgz";
 
-test("only npm's registry, with its hash, and Tisty's own types may be installed", () => {
+test("only npm's registry, with its hash, may be installed from", () => {
   const fits = (at, one) => loose(locked(at, one), []).length === 0;
   assert.ok(fits("node_modules/sigma", { resolved: NPM, integrity: "sha512-x" }));
-  assert.ok(fits("node_modules/tisty-api", { resolved: "../../packages/tisty-api", link: true }));
+  assert.ok(!fits("node_modules/tisty-api", { resolved: "../../packages/tisty-api", link: true }));
   assert.ok(!fits("node_modules/sigma", { resolved: NPM }));
   assert.ok(!fits("node_modules/sigma", { resolved: "git+ssh://git@github.com/a/b.git", integrity: "sha512-x" }));
   assert.ok(!fits("node_modules/sigma", { resolved: "https://registry.npmjs.org.example.com/a.tgz", integrity: "sha512-x" }));
@@ -337,7 +330,11 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   const why = (at, more) => run("resolve.mjs", [tisty], at, { ...named, ...more }).stderr;
   assert.match(why(free, { COMMIT }), /Tisty now names/);
   assert.match(why(free, { ID: "other" }), /names no plugin/);
-  assert.match(why(answering("gh-taken", { ...theirs, "repos/o/r/git/matching-refs/tags/kanban-v1.0.0": ["refs/tags/kanban-v1.0.0"] })), /published already/);
+  const taken = answering("gh-taken", { ...theirs, "repos/o/r/git/matching-refs/tags/kanban-v1.0.0": ["refs/tags/kanban-v1.0.0"] });
+  assert.match(why(taken), /published already/);
+  // Sealing again takes one already published, and never publishes one.
+  assert.equal(run("resolve.mjs", [tisty], taken, { ...named, AGAIN: "true" }).status, 0);
+  assert.match(why(free, { AGAIN: "true" }), /never published/);
   // Its name was left free, and someone else took it.
   assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8"] })), /is not the one its source.json names/);
   const later = write(join(scratch, "resolved-later"), community("kanban", { version: "1.0.1" }, { commit }));

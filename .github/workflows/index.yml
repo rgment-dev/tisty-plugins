@@ -28,6 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo build --release --locked
+      - uses: ./.github/actions/minisign
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgdevment/Tisty
+          ref: main
+          path: main
+          sparse-checkout: crates/tisty-plugin/keys
+          persist-credentials: false
       - name: Bring each published package and the last index
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,17 +45,18 @@ jobs:
           mkdir packages
           node scripts/releases.mjs >tags
           while read -r tag; do
-            gh release download "$tag" --dir packages --pattern '*.zip'
+            gh release download "$tag" --dir packages --pattern '*.zip' --pattern '*.zip.seal.json'
           done <tags
           last=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
             --jq '.[] | select(.draft | not) | .tag_name | select(test("^directory-[0-9]+$"))' | sort -V | tail -1)
           if [ -n "$last" ]; then gh release download "$last" --dir last --pattern directory.json; fi
       - id: sign
         env:
-          TISTY_DIRECTORY_KEY: ${{ secrets.TISTY_DIRECTORY_KEY }}
-          TISTY_DIRECTORY_CERTIFICATE: ${{ vars.TISTY_DIRECTORY_CERTIFICATE }}
+          TISTY_COMMUNITY_ED: ${{ secrets.TISTY_COMMUNITY_ED }}
+          TISTY_COMMUNITY_PQ: ${{ secrets.TISTY_COMMUNITY_PQ }}
+          TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
         run: |
-          args=(--repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)
+          args=(--keys main/crates/tisty-plugin/keys --repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)
           [ -f last/directory.json ] && args+=(--previous last/directory.json)
           target/release/tisty-directory index packages directory.json "${args[@]}"
           if [ -f directory.json ]; then echo signed=true >>"$GITHUB_OUTPUT"; fi
@@ -79,7 +88,7 @@ jobs:
           path: directory
       - if: needs.sign.outputs.signed
         run: |
-          issued=$(jq -r '.body | fromjson | .issued' directory/directory.json)
+          issued=$(jq -r '.directory.body | fromjson | .said.issued' directory/directory.json)
           gh release create "directory-$issued" directory/directory.json --title "Index $issued" --latest \
             --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
       # Only once the index stopped naming them: a draft keeps the package as a record, and nobody can download it.

@@ -1,25 +1,76 @@
 use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::LazyLock;
 
-use jiff::Timestamp;
-use tisty_directory::index::{address, entries, read, signed as indexed, withdrawals};
-use tisty_directory::key::{CERTIFICATE, KEY, Signer, made};
-use tisty_directory::package::{Contents, admitted, facts, packed, zipped};
-use tisty_directory::sign::{Checked, signed};
-use tisty_plugin::archive::{LIMITS, contents};
-use tisty_plugin::directory::{delivered, opened};
-use tisty_plugin::package::{LISTING, Package, sha256};
-use tisty_plugin::trust::{Level, Provenance, Roots, reviewed};
-use tisty_plugin::{Refusal, manifest};
+use tempfile::TempDir;
+use tisty_directory::index::{Published, address, offered, read, signed as indexed, withdrawals};
+use tisty_directory::key::{Signer, made};
+use tisty_directory::keys::{Change, Held, next, write_roots};
+use tisty_directory::package::{Contents, admitted, packed, zipped};
+use tisty_directory::sign::{Checked, sealed};
+use tisty_plugin::Refusal;
+use tisty_plugin::directory::{Index, delivered};
+use tisty_plugin::package::sha256;
+use tisty_plugin::trust::Provenance;
 
 const REPOSITORY: &str = "rgdevment/tisty-plugins";
+const NOW: u64 = 1_800_000_000;
 
-/// A key made for one test and forgotten with it.
-fn thrown_away() -> Signer {
-    let folder = tempfile::tempdir().unwrap();
-    made(folder.path(), Timestamp::now()).unwrap();
-    let kept =
-        |name: &str| std::fs::read_to_string(folder.path().join(format!("{name}.txt"))).unwrap();
-    Signer::read(&kept(KEY), &kept(CERTIFICATE)).unwrap()
+struct Made {
+    secrets: TempDir,
+    first: TempDir,
+    rotated: TempDir,
+    leaked: TempDir,
+}
+
+fn list(secrets: &Path, into: &Path, community: &str, revoke: &[&str], by: &str) {
+    let revoke: Vec<String> = revoke.iter().map(|one| (*one).to_owned()).collect();
+    let change = Change {
+        until: "2030-01-01".parse().unwrap(),
+        community: Some(community),
+        official: None,
+        revoke: &revoke,
+        by,
+    };
+    next(secrets, into, &change).unwrap();
+}
+
+// Made with minisign for this run alone and forgotten with it.
+static MADE: LazyLock<Made> = LazyLock::new(|| {
+    let secrets = tempfile::tempdir().unwrap();
+    for name in ["main", "spare", "community", "next"] {
+        made(secrets.path(), name, true).unwrap();
+    }
+    let started = || {
+        let into = tempfile::tempdir().unwrap();
+        write_roots(secrets.path(), into.path()).unwrap();
+        std::fs::write(into.path().join("list.json"), "null").unwrap();
+        list(secrets.path(), into.path(), "community", &[], "main");
+        into
+    };
+    let (first, rotated, leaked) = (started(), started(), started());
+    list(secrets.path(), rotated.path(), "next", &[], "main");
+    list(
+        secrets.path(),
+        leaked.path(),
+        "next",
+        &["community"],
+        "spare",
+    );
+    Made {
+        secrets,
+        first,
+        rotated,
+        leaked,
+    }
+});
+
+fn held(at: &TempDir) -> Held {
+    Held::at(at.path(), NOW).unwrap()
+}
+
+fn signer(name: &str) -> Signer {
+    Signer::at(MADE.secrets.path(), name)
 }
 
 fn written(id: &str, version: &str, license: &str, permissions: &str) -> Vec<u8> {
@@ -60,161 +111,48 @@ impl Case {
         Checked {
             sha256: &self.sha256,
             manifest: &self.manifest,
-            review: None,
             approved: false,
-            maker: tisty_directory::MAKER_ROOT,
         }
     }
 
-    fn signed(&self, signer: &Signer) -> Vec<u8> {
-        signed(&self.bytes, &self.checked(), signer).unwrap()
+    fn sealed(&self, held: &Held, by: &str) -> Result<Vec<u8>, String> {
+        sealed(&self.bytes, &self.checked(), held, &signer(by))
+    }
+
+    fn published(self, held: &Held, by: &str) -> Published {
+        let seal = self.sealed(held, by).unwrap();
+        Published {
+            zip: self.bytes,
+            seal: Some(seal),
+        }
     }
 }
 
-fn roots(signer: &Signer) -> Roots<'_> {
-    Roots {
-        maker: tisty_directory::MAKER_ROOT,
-        directory: signer.root(),
-    }
+fn one(version: &str) -> Published {
+    case("kanban-board", version, "").published(&held(&MADE.first), "community")
+}
+
+fn index(
+    published: &[Published],
+    held: &Held,
+    by: &str,
+    previous: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    let offered = offered(published, &[], REPOSITORY, held).unwrap();
+    indexed(
+        offered.entries,
+        Vec::new(),
+        previous,
+        published,
+        held,
+        &signer(by),
+    )
+    .unwrap()
 }
 
 const NETWORK: &str =
     r#"{"id":"network","required":true,"why":"Fetch the board.","hosts":["example.com"]}"#;
 const PROCESSES: &str = r#"{"id":"processes.run","required":true,"why":"Run it."}"#;
-
-#[test]
-fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
-    let signer = thrown_away();
-    let package = case("kanban-board", "1.0.0", "").signed(&signer);
-    let packages = vec![package.clone()];
-    let named = entries(&packages, &[], REPOSITORY, roots(&signer)).unwrap();
-
-    let index = indexed(named, None, &packages, 1_000, &signer)
-        .unwrap()
-        .unwrap();
-
-    let directory = opened(&index, signer.root(), &[], None).unwrap();
-    let entry = &directory.entries[0];
-    assert_eq!(directory.issued, 1_000);
-    assert_eq!(
-        (entry.id.as_str(), entry.version.as_str()),
-        ("kanban-board", "1.0.0")
-    );
-    assert_eq!(entry.zip, address(REPOSITORY, "kanban-board", "1.0.0"));
-    assert!(delivered(entry, &package));
-    let admission = admitted(&package, roots(&signer)).unwrap();
-    assert_eq!(admission.provenance(), Provenance::Listed);
-}
-
-#[test]
-fn an_index_signed_by_another_root_is_refused() {
-    let (signer, other) = (thrown_away(), thrown_away());
-    let packages = vec![case("kanban-board", "1.0.0", "").signed(&signer)];
-    let named = entries(&packages, &[], REPOSITORY, roots(&signer)).unwrap();
-    let index = indexed(named, None, &packages, 1_000, &signer)
-        .unwrap()
-        .unwrap();
-
-    assert!(read(&index, other.root(), &packages).is_err());
-}
-
-#[test]
-fn a_package_another_root_listed_stops_the_index() {
-    let (signer, other) = (thrown_away(), thrown_away());
-    let packages = vec![case("kanban-board", "1.0.0", "").signed(&other)];
-
-    assert!(entries(&packages, &[], REPOSITORY, roots(&signer)).is_err());
-}
-
-#[test]
-fn a_package_other_than_the_one_checked_is_not_signed() {
-    let signer = thrown_away();
-    let (one, other) = (
-        case("kanban-board", "1.0.0", ""),
-        case("kanban-board", "1.0.1", ""),
-    );
-
-    let why = signed(&other.bytes, &one.checked(), &signer).unwrap_err();
-
-    assert!(why.contains("the one checked was"), "{why}");
-}
-
-#[test]
-fn a_manifest_other_than_the_one_merged_is_not_signed() {
-    let signer = thrown_away();
-    let (built, merged) = (
-        case("kanban-board", "1.0.0", NETWORK),
-        case("kanban-board", "1.0.0", ""),
-    );
-    let checked = Checked {
-        manifest: &merged.manifest,
-        approved: true,
-        ..built.checked()
-    };
-
-    let why = signed(&built.bytes, &checked, &signer).unwrap_err();
-
-    assert!(why.contains("not the one merged"), "{why}");
-}
-
-#[test]
-fn a_risky_permission_waits_for_an_approval() {
-    let signer = thrown_away();
-    let risky = case("kanban-board", "1.0.0", NETWORK);
-
-    let why = signed(&risky.bytes, &risky.checked(), &signer).unwrap_err();
-    assert!(why.contains("nobody approved it"), "{why}");
-
-    let approved = Checked {
-        approved: true,
-        ..risky.checked()
-    };
-    assert!(signed(&risky.bytes, &approved, &signer).is_ok());
-}
-
-#[test]
-fn a_critical_permission_needs_the_makers_review_besides_the_approval() {
-    let (signer, maker) = (thrown_away(), thrown_away());
-    let critical = case("kanban-board", "1.0.0", PROCESSES);
-    let approved = Checked {
-        approved: true,
-        maker: maker.root(),
-        ..critical.checked()
-    };
-
-    let why = signed(&critical.bytes, &approved, &signer).unwrap_err();
-    assert!(
-        why.contains(&facts(&critical.bytes).unwrap().print),
-        "{why}"
-    );
-
-    let package = Package::from_contents(files(&critical.manifest)).unwrap();
-    let said = manifest::read(&critical.manifest).unwrap();
-    let review = reviewed(
-        &maker.key,
-        &maker.certificate,
-        Level::Reviewed,
-        &said,
-        &package,
-    )
-    .unwrap();
-    let review = serde_json::to_vec(&review).unwrap();
-    let with = Checked {
-        review: Some(&review),
-        ..approved
-    };
-    assert!(signed(&critical.bytes, &with, &signer).is_ok());
-}
-
-#[test]
-fn an_id_of_tistys_own_is_not_signed_without_its_review() {
-    let signer = thrown_away();
-    let posing = case("cerebro", "9.0.0", "");
-
-    let why = signed(&posing.bytes, &posing.checked(), &signer).unwrap_err();
-
-    assert!(why.contains("belongs to a plugin of Tisty"), "{why}");
-}
 
 #[test]
 fn a_license_off_the_list_is_not_packed() {
@@ -250,23 +188,6 @@ fn a_package_past_two_megabytes_is_not_packed() {
     assert_eq!(why, Refusal::ArchiveTooBig("package").to_string());
 }
 
-#[test]
-fn a_build_that_brings_a_seal_is_not_packed() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::write(
-        folder.path().join("manifest.json"),
-        written("kanban-board", "1.0.0", "MIT", ""),
-    )
-    .unwrap();
-    std::fs::write(folder.path().join("Listing.json"), "{}").unwrap();
-
-    assert!(
-        packed(folder.path())
-            .unwrap_err()
-            .contains("only Tisty adds")
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn a_link_in_the_build_is_refused_and_never_read() {
@@ -296,68 +217,6 @@ fn the_same_files_make_the_same_package() {
 }
 
 #[test]
-fn the_seal_travels_in_the_package_and_leaves_its_files_as_they_were() {
-    let signer = thrown_away();
-    let one = case("kanban-board", "1.0.0", "");
-
-    let mut inside = contents(&one.signed(&signer), LIMITS).unwrap();
-
-    assert!(inside.remove(LISTING).is_some());
-    assert_eq!(inside, files(&one.manifest));
-}
-
-#[test]
-fn the_index_offers_the_newest_version_that_was_not_withdrawn() {
-    let signer = thrown_away();
-    let packages: Vec<Vec<u8>> = ["1.9.0", "1.10.0", "1.2.0"]
-        .iter()
-        .map(|version| case("kanban-board", version, "").signed(&signer))
-        .collect();
-    let offered = |withdrawn: &str| {
-        let withdrawn = withdrawals(withdrawn.as_bytes()).unwrap();
-        entries(&packages, &withdrawn, REPOSITORY, roots(&signer))
-            .unwrap()
-            .into_iter()
-            .map(|one| one.version)
-            .collect::<Vec<_>>()
-    };
-    let withdrawn = |versions: &str| {
-        format!(
-            r#"[{{"id":"kanban-board","versions":{versions},"reason":"security","why":"It sent notes away.","on":"2026-12-21"}}]"#
-        )
-    };
-
-    assert_eq!(offered("[]"), ["1.10.0"]);
-    assert_eq!(offered(&withdrawn(r#"["1.10.0"]"#)), ["1.9.0"]);
-    assert!(offered(&withdrawn(r#"["*"]"#)).is_empty());
-}
-
-#[test]
-fn a_package_that_is_not_offered_cannot_stop_the_index() {
-    let (signer, other) = (thrown_away(), thrown_away());
-    // Sealed by a root that is not this one, as good as one that newer rules refuse.
-    let (old, good) = (
-        case("kanban-board", "1.0.0", ""),
-        case("other-one", "1.0.0", ""),
-    );
-    let packages = vec![old.signed(&other), good.signed(&signer)];
-    let offered = |packages: &[Vec<u8>], withdrawn: &str| {
-        let withdrawn = withdrawals(withdrawn.as_bytes()).unwrap();
-        entries(packages, &withdrawn, REPOSITORY, roots(&signer)).map(|all| all.len())
-    };
-
-    assert!(offered(&packages, "[]").is_err());
-    let gone = r#"[{"id":"kanban-board","versions":["1.0.0"],"reason":"security","why":"x","on":"2026-12-21"}]"#;
-    assert_eq!(offered(&packages, gone), Ok(1));
-    let replaced = [
-        packages,
-        vec![case("kanban-board", "1.0.1", "").signed(&signer)],
-    ]
-    .concat();
-    assert_eq!(offered(&replaced, "[]"), Ok(2));
-}
-
-#[test]
 fn a_withdrawal_says_what_why_and_when() {
     let without_why =
         r#"[{"id":"a-b","versions":["*"],"reason":"terms","why":" ","on":"2026-12-21"}]"#;
@@ -373,81 +232,269 @@ fn a_withdrawal_says_what_why_and_when() {
 }
 
 #[test]
-fn an_index_that_would_say_the_same_is_not_signed_again_and_a_new_one_is_always_later() {
-    let signer = thrown_away();
-    let mut packages = vec![case("kanban-board", "1.0.0", "").signed(&signer)];
-    let named = |packages: &[Vec<u8>]| entries(packages, &[], REPOSITORY, roots(&signer)).unwrap();
-    let first = indexed(named(&packages), None, &packages, 5_000, &signer)
-        .unwrap()
-        .unwrap();
+fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
+    let held = held(&MADE.first);
+    let published = [one("1.0.0")];
 
-    let again = indexed(named(&packages), Some(&first), &packages, 6_000, &signer).unwrap();
-    assert!(again.is_none());
+    let index = index(&published, &held, "community", None).unwrap();
 
-    packages.push(case("other-one", "1.0.0", "").signed(&signer));
-    // A clock behind the last index would leave one the app refuses.
-    let next = indexed(named(&packages), Some(&first), &packages, 10, &signer)
-        .unwrap()
-        .unwrap();
-    assert!(opened(&next, signer.root(), &[], Some(5_000)).is_ok());
+    let directory = read(&index, &published, &held).unwrap();
+    let entry = &directory.entries[0];
+    assert_eq!(directory.issued, NOW);
+    assert_eq!(
+        (entry.id.as_str(), entry.version.as_str()),
+        ("kanban-board", "1.0.0")
+    );
+    assert_eq!(entry.zip, address(REPOSITORY, "kanban-board", "1.0.0"));
+    assert!(delivered(entry, &published[0].zip));
+    let seal = published[0].seal.as_deref().unwrap();
+    let admission = admitted(&published[0].zip, seal, held.trust()).unwrap();
+    assert_eq!(admission.provenance(), Provenance::Listed);
+    assert_eq!(entry.prints, [admission.print()]);
 }
 
 #[test]
-fn an_index_is_signed_again_when_the_key_changes() {
-    let folder = tempfile::tempdir().unwrap();
-    let next = || {
-        made(folder.path(), Timestamp::now()).unwrap();
-        let kept = |name: &str| {
-            std::fs::read_to_string(folder.path().join(format!("{name}.txt"))).unwrap()
-        };
-        Signer::read(&kept(KEY), &kept(CERTIFICATE)).unwrap()
-    };
-    let (leaked, new) = (next(), next());
-    let packages = vec![case("kanban-board", "1.0.0", "").signed(&leaked)];
-    let named = || entries(&packages, &[], REPOSITORY, roots(&new)).unwrap();
-    let first = indexed(named(), None, &packages, 5_000, &leaked)
-        .unwrap()
-        .unwrap();
+fn a_key_the_list_does_not_name_seals_nothing_and_signs_no_index() {
+    let held = held(&MADE.first);
+    let kanban = case("kanban-board", "1.0.0", "");
 
-    let again = indexed(named(), Some(&first), &packages, 6_000, &new)
-        .unwrap()
-        .unwrap();
-
-    let sealed: tisty_plugin::directory::Sealed = serde_json::from_slice(&again).unwrap();
-    assert_eq!(sealed.signed.certificate, new.certificate);
-}
-
-#[test]
-fn a_key_is_never_left_inside_a_repository() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::create_dir(folder.path().join(".git")).unwrap();
-
-    assert!(made(&folder.path().join("keys"), Timestamp::now()).is_err());
-}
-
-#[test]
-fn a_second_key_answers_to_the_same_root() {
-    let folder = tempfile::tempdir().unwrap();
-
-    let first = made(folder.path(), Timestamp::now()).unwrap();
-    let key = std::fs::read(folder.path().join(format!("{KEY}.txt"))).unwrap();
-    let second = made(folder.path(), Timestamp::now()).unwrap();
-
-    assert_eq!(first, second);
-    assert_ne!(
-        key,
-        std::fs::read(folder.path().join(format!("{KEY}.txt"))).unwrap()
+    assert!(kanban.sealed(&held, "next").is_err());
+    let published = [one("1.0.0")];
+    let entries = offered(&published, &[], REPOSITORY, &held).unwrap().entries;
+    assert!(
+        indexed(
+            entries,
+            Vec::new(),
+            None,
+            &published,
+            &held,
+            &signer("next")
+        )
+        .is_err()
     );
 }
 
 #[test]
-fn a_bad_key_is_told_without_repeating_it() {
-    let good = thrown_away();
-    let other = thrown_away();
-    let certificate = serde_json::to_string(&good.certificate).unwrap();
+fn a_package_or_a_manifest_other_than_the_ones_checked_is_not_sealed() {
+    let held = held(&MADE.first);
+    let (kanban, other) = (
+        case("kanban-board", "1.0.0", ""),
+        case("kanban-board", "1.0.1", ""),
+    );
+    let seal = |bytes: &[u8], checked: &Checked<'_>| {
+        sealed(bytes, checked, &held, &signer("community")).unwrap_err()
+    };
 
-    let why = Signer::read("not-the-secret", &certificate).err().unwrap();
-    assert!(!why.contains("not-the-secret"));
-    let folder = serde_json::to_string(&other.certificate).unwrap();
-    assert!(Signer::read(&"A".repeat(43), &folder).is_err());
+    assert!(seal(&other.bytes, &kanban.checked()).contains("the one checked was"));
+    let merged = Checked {
+        manifest: &other.manifest,
+        ..kanban.checked()
+    };
+    assert!(seal(&kanban.bytes, &merged).contains("not the one merged"));
+}
+
+#[test]
+fn a_risky_or_critical_permission_waits_for_a_moderator_and_then_is_reviewed() {
+    let held = held(&MADE.first);
+    for permission in [NETWORK, PROCESSES] {
+        let asking = case("kanban-board", "1.0.0", permission);
+        let why = asking.sealed(&held, "community").unwrap_err();
+        assert!(why.contains("nobody approved it"), "{why}");
+
+        let approved = Checked {
+            approved: true,
+            ..asking.checked()
+        };
+        let seal = sealed(&asking.bytes, &approved, &held, &signer("community")).unwrap();
+
+        let admission = admitted(&asking.bytes, &seal, held.trust()).unwrap();
+        assert_eq!(admission.provenance(), Provenance::Reviewed);
+    }
+}
+
+#[test]
+fn an_id_of_tistys_own_is_never_sealed_here_even_approved() {
+    let held = held(&MADE.first);
+    let posing = case("cerebro", "9.0.0", "");
+    let approved = Checked {
+        approved: true,
+        ..posing.checked()
+    };
+
+    assert!(sealed(&posing.bytes, &approved, &held, &signer("community")).is_err());
+}
+
+#[test]
+fn past_its_day_the_key_seals_nothing_and_says_so_two_months_before() {
+    let mut held = held(&MADE.first);
+    let until = held.keys.until;
+    held.now = until - 61 * 24 * 60 * 60;
+    assert_eq!(held.runs_out(), None);
+    held.now = until - 59 * 24 * 60 * 60;
+    assert!(held.runs_out().unwrap().contains("59 days"));
+
+    held.now = until + 1;
+
+    let why = case("kanban-board", "1.0.0", "").sealed(&held, "community");
+    assert!(why.unwrap_err().contains("Expired"));
+}
+
+#[test]
+fn the_index_offers_the_newest_version_that_was_not_withdrawn_and_prints_them_all() {
+    let held = held(&MADE.first);
+    let published = ["1.9.0", "1.10.0", "1.2.0"].map(one);
+    let offered = |withdrawn: &str| {
+        let withdrawn = withdrawals(withdrawn.as_bytes()).unwrap();
+        offered(&published, &withdrawn, REPOSITORY, &held)
+            .unwrap()
+            .entries
+            .into_iter()
+            .map(|one| (one.version, one.prints.len()))
+            .collect::<Vec<_>>()
+    };
+    let withdrawn = |versions: &str| {
+        format!(
+            r#"[{{"id":"kanban-board","versions":{versions},"reason":"security","why":"It sent notes away.","on":"2026-12-21"}}]"#
+        )
+    };
+
+    assert_eq!(offered("[]"), [("1.10.0".to_owned(), 3)]);
+    assert_eq!(
+        offered(&withdrawn(r#"["1.10.0"]"#)),
+        [("1.9.0".to_owned(), 2)]
+    );
+    assert!(offered(&withdrawn(r#"["*"]"#)).is_empty());
+}
+
+#[test]
+fn what_was_withdrawn_goes_in_the_signed_index() {
+    let held = held(&MADE.first);
+    let withdrawn = withdrawals(
+        br#"[{"id":"other-one","versions":["*"],"reason":"security","why":"It sent notes away.","on":"2026-12-21"}]"#,
+    )
+    .unwrap();
+    let published = [one("1.0.0")];
+    let entries = offered(&published, &withdrawn, REPOSITORY, &held)
+        .unwrap()
+        .entries;
+
+    let index = indexed(
+        entries,
+        withdrawn,
+        None,
+        &published,
+        &held,
+        &signer("community"),
+    );
+
+    let directory = read(&index.unwrap().unwrap(), &published, &held).unwrap();
+    assert!(directory.withdrawal("other-one", "3.0.0").is_some());
+}
+
+#[test]
+fn a_package_whose_seal_does_not_hold_leaves_its_plugin_out_and_nothing_else() {
+    let held = held(&MADE.first);
+    let mut unsealed = one("1.1.0");
+    unsealed.seal = None;
+    let mut swapped = case("swapped-one", "1.0.0", "").published(&held, "community");
+    swapped.seal = one("1.0.0").seal;
+    let good = case("other-one", "1.0.0", "").published(&held, "community");
+    let published = [one("1.0.0"), unsealed, swapped, good];
+
+    let offered = offered(&published, &[], REPOSITORY, &held).unwrap();
+
+    assert_eq!(offered.entries.len(), 1);
+    assert_eq!(offered.entries[0].id, "other-one");
+    assert!(offered.left_out[0].contains("kanban-board 1.1.0: its release carries no seal"));
+    assert!(offered.left_out[1].contains("swapped-one"));
+}
+
+#[test]
+fn an_index_that_would_say_the_same_is_not_signed_again_and_a_new_one_is_always_later() {
+    let mut held = held(&MADE.first);
+    let mut published = vec![one("1.0.0")];
+    let first = index(&published, &held, "community", None).unwrap();
+
+    assert!(index(&published, &held, "community", Some(&first)).is_none());
+
+    published.push(one("1.1.0"));
+    held.now = NOW - 10;
+    let second = index(&published, &held, "community", Some(&first)).unwrap();
+    assert_eq!(read(&second, &published, &held).unwrap().issued, NOW + 1);
+}
+
+#[test]
+fn after_a_leak_the_index_goes_out_at_once_and_each_plugin_comes_back_once_sealed_again() {
+    let (before, mut after) = (held(&MADE.first), held(&MADE.leaked));
+    let mut published = vec![one("1.0.0"), one("1.1.0")];
+    let stolen = index(&published, &before, "community", None).unwrap();
+
+    let offered = offered(&published, &[], REPOSITORY, &after).unwrap();
+    assert!(offered.entries.is_empty());
+    let empty = index(&published, &after, "next", Some(&stolen)).unwrap();
+    assert!(read(&stolen, &published, &after).is_err());
+
+    after.now += 1;
+    published[1] = case("kanban-board", "1.1.0", "").published(&after, "next");
+    let whole = index(&published, &after, "next", Some(&empty)).unwrap();
+    let entry = &read(&whole, &published, &after).unwrap().entries[0];
+    // The version nobody sealed again is no longer vouched for.
+    assert_eq!((entry.version.as_str(), entry.prints.len()), ("1.1.0", 1));
+}
+
+#[test]
+fn a_new_list_goes_into_the_index_even_when_nothing_else_changed() {
+    let (before, after) = (held(&MADE.first), held(&MADE.rotated));
+    let first = index(&[], &before, "community", None).unwrap();
+
+    let again = index(&[], &after, "next", Some(&first)).unwrap();
+
+    let index: Index = serde_json::from_slice(&again).unwrap();
+    assert_eq!(index.keys, after.list);
+}
+
+#[test]
+fn a_list_follows_the_one_before_and_only_a_root_signs_it() {
+    let (first, leaked) = (held(&MADE.first), held(&MADE.leaked));
+
+    assert_eq!((first.keys.serial, leaked.keys.serial), (1, 2));
+    assert_eq!(leaked.keys.revoked, [first.keys.community.clone().unwrap()]);
+    let change = Change {
+        until: "2030-01-01".parse().unwrap(),
+        community: None,
+        official: None,
+        revoke: &[],
+        by: "community",
+    };
+    assert!(next(MADE.secrets.path(), MADE.first.path(), &change).is_err());
+}
+
+#[test]
+fn a_key_revoked_with_none_in_its_place_leaves_nobody_signing() {
+    let into = tempfile::tempdir().unwrap();
+    for name in ["roots.json", "list.json"] {
+        std::fs::copy(MADE.first.path().join(name), into.path().join(name)).unwrap();
+    }
+    let change = Change {
+        until: "2030-01-01".parse().unwrap(),
+        community: None,
+        official: None,
+        revoke: &["community".to_owned()],
+        by: "main",
+    };
+
+    let keys = next(MADE.secrets.path(), into.path(), &change).unwrap();
+
+    assert_eq!(keys.community, None);
+    assert!(held(&into).community().is_err());
+}
+
+#[test]
+fn a_key_is_never_left_inside_a_repository_nor_over_another() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join(".git")).unwrap();
+
+    assert!(made(&folder.path().join("keys"), "main", true).is_err());
+    let again = made(MADE.secrets.path(), "main", true).unwrap_err();
+    assert!(again.contains("there already"), "{again}");
 }

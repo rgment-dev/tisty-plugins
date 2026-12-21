@@ -1,0 +1,17 @@
+name: minisign
+description: The one that makes and signs with both kinds of key, by its hash
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: "2.0.1"
+        SHA256: a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
+      run: |
+        at="$RUNNER_TEMP/minisign"
+        mkdir -p "$at"
+        curl -fsSL --retry 3 -o "$at.tar.gz" "https://github.com/jedisct1/minisign/releases/download/$VERSION/minisign-$VERSION-linux.tar.gz"
+        echo "$SHA256  $at.tar.gz" | sha256sum --check --strict
+        tar xzf "$at.tar.gz" -C "$at" minisign-linux/x86_64/minisign
+        echo "$at/minisign-linux/x86_64" >>"$GITHUB_PATH"

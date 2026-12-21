@@ -25,8 +25,16 @@ You will get an acknowledgement within 48 hours.
 - **A run cannot choose its source.** Starting one only names a plugin. Its
   repository and commit are the ones merged in Tisty, and the commit has to be
   on a branch or a tag of that repository.
-- **The key here can be replaced.** It is certified by a root that is never kept
-  on GitHub. Tisty trusts the root.
+- **One signature is never enough.** The list of keys, the index and each package
+  carry two over the same bytes, SLH-DSA and Ed25519, and Tisty takes none that
+  is missing either. What is signed names what it is and the keys that sign it.
+- **The key here can be taken back.** A root that is never kept on GitHub signs
+  the list of keys Tisty goes by: which one signs, until when and which leaked.
+  Tisty is built with two roots, one of them a spare.
+- **The key here only reaches the community's plugins.** Tisty never takes from
+  it one under a name of Tisty's own, nor one that may change Tisty itself.
+- **A plugin stays its author's.** Its repository is held by the number GitHub
+  gives it, each version by its tag, and moving it needs a moderator.
 - **What a proposal says before it is merged signs nothing.** Its result is only
   told. The version is built and checked again from what was merged.
 - **No job shares a cache with another**, actions are pinned by commit, and
@@ -41,5 +49,9 @@ You will get an acknowledgement within 48 hours.
   and few, and they are trusted.
 - **Someone who can push here.** They could change what gets signed. Only the
   owner can, and the environment that holds the key answers only to `main`.
-- **A key that leaks, on a Tisty already installed.** Tisty can tell a key was
-  taken back, but it does not receive that notice yet: it takes a new version.
+- **A key that leaked, on a Tisty that asks for nothing.** A new list reaches it
+  with its daily look for a version, or with the index. One with that look turned
+  off, or from the Microsoft Store while its catalog answers, hears of it when
+  the explorer is refreshed or with its next version. Until then what limits a
+  stolen key is the day it runs out.
+- **A root that leaks.** It takes a new version of Tisty.

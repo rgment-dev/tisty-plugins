@@ -3,50 +3,70 @@
 For the owner of the repository. Follow it in order: nothing is published until
 the last step.
 
-## 1. The approval environment
+## 1. The keys
 
-*Settings › Environments › New environment*, called `approval`:
+Every signature here is two, made by a **pair**: one Ed25519 key and one SLH-DSA
+key of minisign. One alone opens nothing.
 
-- *Required reviewers*: you. Leave *Prevent self-review* off, or you could not
-  approve a run you started.
-- *Allow administrators to bypass configured protection rules*: off.
-- *Deployment branches and tags*: *Selected branches and tags*, `main`.
-- No secrets.
+| Pair | What it signs | Where its secret half lives | If it is lost | If it leaks |
+| :-- | :-- | :-- | :-- | :-- |
+| `main` | The list of keys | Your password manager, never GitHub | Sign with `spare` | A new version of Tisty with new roots |
+| `spare` | The same | Another place, away from the first | Change it in the next version of Tisty | The same |
+| `community` | The index and each community plugin | The `signing` environment, below | A new pair and a new list | [Take it back](#a-key-that-leaked) |
 
-A run with a risky or critical permission waits here. Its summary lists each
-permission with its reason and what each check came to. After 30 days with no
-answer it fails by itself.
+You need [minisign](https://jedisct1.github.io/minisign/) 2, and Rust. On your
+own computer, from a clone of this repository and in a folder outside any
+repository and outside anything that syncs:
+
+```sh
+cargo run --release --locked -- new-keys <folder> main spare community
+```
+
+It asks for a password for each key, twice. Give both keys of `community` **the
+same** password, since GitHub keeps a single one for them. It leaves four files
+for each pair: `<name>.ed` and `<name>.pq` are the secrets, and the `.pub` ones
+are public.
+
+Then, in a clone of Tisty, write the two roots and sign the first list. The day
+is the last one the community's key holds: a year is a good length.
+
+```sh
+cargo run --release --locked -- roots <folder> <tisty>/crates/tisty-plugin/keys
+cargo run --release --locked -- list <folder> <tisty>/crates/tisty-plugin/keys --until <day> --community community
+```
+
+Merge both files in Tisty: they are public. Tisty is built with them, and this
+repository reads the list from its `main`.
+
+Keep `main` and `spare` where the table says, and see that you can read them back
+before you delete the folder.
 
 ## 2. The signing environment
 
-Another one, called `signing`:
+*Settings › Environments › New environment*, called `signing`:
 
-- *Required reviewers*: none. Every version and every index is signed here.
+- *Required reviewers*: none. The approval is the pull request in Tisty.
 - *Allow administrators to bypass configured protection rules*: off.
 - *Deployment branches and tags*: *Selected branches and tags*, `main`.
+- *Environment secrets*, three of them. The first two take the whole file:
 
-## 3. The key
+| Secret | What it takes |
+| :-- | :-- |
+| `TISTY_COMMUNITY_ED` | `community.ed` |
+| `TISTY_COMMUNITY_PQ` | `community.pq` |
+| `TISTY_COMMUNITY_PASSWORD` | The password of both |
 
-On your own computer, with Rust installed, from a clone of this repository.
-Choose a folder outside any repository and outside anything that syncs:
+They are secrets of the environment and not of the repository, so no other job
+can read them.
 
-```sh
-cargo run --release --locked -- new-key <folder>
-```
+## 3. The moderators
 
-It prints the **root**, which is public, and leaves three files:
-
-| File | What it is | Where it goes |
-| :-- | :-- | :-- |
-| `root.seed` | The root's secret. It vouches for signing keys | Your password manager. Never GitHub |
-| `TISTY_DIRECTORY_KEY.txt` | The signing key, secret | In `signing`, *Add environment secret*, `TISTY_DIRECTORY_KEY` |
-| `TISTY_DIRECTORY_CERTIFICATE.txt` | The root's word for that key, public | In `signing`, *Add environment variable*, `TISTY_DIRECTORY_CERTIFICATE` |
-
-Delete the three files once each is in its place. The key is a secret of the
-environment and not of the repository, so no other job can read it.
-
-The root goes into Tisty, as `TISTY_DIRECTORY_ROOT` when a release is compiled.
-Without it the explorer reads nothing.
+`moderators.json` names who may approve a plugin with a risky or critical
+permission, or one that changes repository, by the number GitHub gives each
+account. A name can change hands and a number cannot:
+`gh api users/<name> --jq .id`. Nobody approves a pull request of their own, so
+while there is one moderator, that person's plugins with such permissions wait
+for another.
 
 ## 4. The repository
 
@@ -61,8 +81,10 @@ Without it the explorer reads nothing.
   `google/osv-scanner-action@*`, require them pinned to a full commit, set
   *Workflow permissions* to read only, and leave *Allow GitHub Actions to create
   and approve pull requests* off.
-- *Rules › Rulesets*, for `main`: block force pushes and deletion, and require
-  signed commits. Another for tags `*`: block updates and deletion, since a tag
+- *Rules › Rulesets*, for `main`: restrict updates, with you alone in the bypass
+  list, block force pushes and deletion, and require signed commits. Some jobs can
+  write releases, and this keeps them from changing the signer. The branch
+  `results` stays out of it, since a job writes there. Another for tags `*`: block updates and deletion, since a tag
   is what says a version was already published.
 - *Advanced Security*: private vulnerability reporting, secret scanning and push
   protection on.
@@ -126,11 +148,11 @@ this repository looks wrong. **It stops withdrawals too:** if what is wrong is a
 plugin, leave it on, withdraw the plugin, and wait for the index to run.
 
 Then *Actions › Index › Run workflow*. It leaves a release with an empty,
-signed `directory.json`. To see that it holds under your root:
+signed `directory.json`. To see that it holds as Tisty would:
 
 ```sh
 gh release download --repo rgdevment/tisty-plugins --pattern directory.json
-cargo run --release --locked -- open directory.json . --root <root>
+cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tisty-plugin/keys
 ```
 
 ## Later
@@ -138,15 +160,43 @@ cargo run --release --locked -- open directory.json . --root <root>
 - **Withdraw a plugin:** add it to `withdrawn.json` on `main`, and take its
   manifest out of Tisty. The index runs by itself, and ends in red if it was
   asked to withdraw something that was never published.
-- **Change the signing key:** put `root.seed` back in a folder, run `new-key`
-  there, replace the secret and the variable, and run the index, which is signed
-  again with the new key. The root stays, so Tisty needs no change. If the old
-  key **leaked**, that is not enough: a Tisty already installed goes on trusting
-  it until a new version of Tisty takes it back, and from then on each package it
-  sealed is refused too, so each plugin needs a new version here first.
-- **Take newer rules from Tisty:** put the commit in `tisty.commit` and in both
-  lines of `Cargo.toml`, run `cargo update -p tisty-plugin -p tisty-share-proto`,
-  and let the trial pass.
+- **Take newer rules from Tisty:** put the commit in `tisty.commit` and in
+  `Cargo.toml`, run `cargo update -p tisty-plugin`, and let the trial pass.
 - **If plugins stop coming:** GitHub turns a scheduled workflow off after 60 days
   with no activity in a public repository. *Actions › Watch Tisty › Enable*,
   and the same for *Watch proposals* and *Index*.
+
+### The key runs out
+
+From 60 days before, each run of the index warns of it. Past its day nothing is
+published nor installed from the explorer; what is installed goes on. To go on
+with the same pair, sign a list with a later day. To change it, which is better:
+
+1. `new-keys <folder> community-2028`, and `list` with
+   `--community community-2028 --until <day>`.
+2. Merge the new `list.json` in Tisty, and run its *Plugin keys* workflow.
+3. Replace the three secrets of `signing`.
+4. *Seal again* each plugin, below, and run *Index*.
+
+### A key that leaked
+
+1. Turn `TISTY_PUBLISHING` off, and delete the three secrets of `signing`.
+2. Make a new pair and sign a list that takes the old one back:
+   `list <folder> <keys folder> --until <day> --community <new> --revoke <old>`.
+   With no new pair at hand leave `--community` out: nobody signs until there is
+   one, and what matters first is that the old one stops.
+3. Merge that `list.json` in Tisty, and run its *Plugin keys* workflow. From then
+   on each copy refuses the old key as soon as it looks for a version.
+4. Put the new pair in `signing`, turn `TISTY_PUBLISHING` on and run *Index*. It
+   goes out at once, without the plugins the old key sealed.
+5. *Seal again* each plugin, and run *Index* once more.
+6. Look at the releases and at `results` for anything you do not recognise.
+
+### Seal again
+
+*Actions › Publish a plugin › Run workflow*, with the `id`, `version` and
+`commit` that `main` of Tisty names, and *Seal again* ticked. It builds and checks
+that version once more from its source, holds it to the package already
+published, byte for byte, and replaces only the seal beside it. So it never takes
+the word of the key that leaked. Older versions are not sealed again: whoever has
+one is offered the newest.

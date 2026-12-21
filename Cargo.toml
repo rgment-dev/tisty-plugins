@@ -14,18 +14,13 @@ all = { level = "deny", priority = -1 }
 
 # The formats are Tisty's own, from the commit in tisty.commit: what is signed here is what the app reads.
 [dependencies]
-tisty-plugin = { git = "https://github.com/rgdevment/Tisty", rev = "523ddf4acbbb0b1a1d5bbd15328e678415814ab5" }
-tisty-share-proto = { git = "https://github.com/rgdevment/Tisty", rev = "523ddf4acbbb0b1a1d5bbd15328e678415814ab5" }
-base64 = "0.23"
+tisty-plugin = { git = "https://github.com/rgdevment/Tisty", rev = "9518836fee6cc0db0027ea98d507892c7ea08cb2" }
 jiff = "1.0"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-zeroize = "1"
-zip = { version = "9", default-features = false, features = ["deflate"] }
-
-[dev-dependencies]
 tempfile = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 debug = false

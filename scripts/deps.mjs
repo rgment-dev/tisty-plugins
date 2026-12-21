@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REGISTRY = "https://registry.npmjs.org/";
-const OWN_API = "../../packages/tisty-api";
 
 /** What an install could bring that the lockfile does not pin to npm's own registry. */
 export function loose(lock, files) {
@@ -13,9 +12,9 @@ export function loose(lock, files) {
     .map((name) => `the repository has ${name}, which changes what npm installs: take it out`);
   if (!(lock.lockfileVersion >= 2)) wrong.push("package-lock.json is older than version 2: make it again with a current npm");
   for (const [at, one] of Object.entries(lock.packages ?? {})) {
-    if (at === "" || at === OWN_API) continue;
+    if (at === "") continue;
     if (one.link) {
-      if (one.resolved !== OWN_API) wrong.push(`${at} links to ${one.resolved}, and only tisty-api may be linked`);
+      wrong.push(`${at} links to ${one.resolved}, and a plugin builds alone`);
     } else if (one.inBundle && !one.resolved) {
       // It comes inside another package, under that one's hash.
     } else if (!one.resolved?.startsWith(REGISTRY) || !one.integrity) {
@@ -81,7 +80,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (stage === "locked") {
     wrong = loose(lock, readdirSync(folder));
   } else {
-    const { LICENCES } = await import(pathToFileURL(join(tisty, "app/scripts/plugin-deps.mjs")));
+    const { LICENCES } = await import(pathToFileURL(join(tisty, "templates/plugin/tisty/deps.mjs")));
     const at = (path) => join(folder, path, "package.json");
     wrong = misnamed(json(join(folder, "package.json")), lock, (path) => (existsSync(at(path)) ? json(at(path)) : null), LICENCES);
   }

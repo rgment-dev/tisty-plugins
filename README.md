@@ -35,17 +35,27 @@ can propose a change to this one, and neither holds a token of the other.
    the engines of VirusTotal. A community plugin that no antivirus read is not
    published. The OpenSSF Scorecard of its repository informs and never stops it.
    A check that did not run is told as not run.
-5. **It is approved** by a person when it asks for a risky or critical
-   permission. A critical one also needs the maker's own signature, which is not
-   kept here.
+5. **It is held to its approval.** One that asks for a risky or critical
+   permission, or that comes from another repository than before, is signed only
+   if a moderator approved the last commit of the pull request that was merged.
+   `moderators.json` names them. That pull request is the only approval there is.
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
-   merged, and judges it once more as Tisty does when it installs one.
-7. **It is published** as a release of its own, and the signed index,
-   `directory.json`, is made again from all of them.
+   merged, and judges it once more as Tisty does when it installs one. The seal
+   carries two signatures, SLH-DSA and Ed25519, and Tisty needs both.
+7. **It is published** as a release of its own, with the package as it was
+   checked and its seal beside it, `<package>.zip.seal.json`. The signed index,
+   `directory.json`, is made again from all of them, with the list of keys.
 
 If a check fails, that version is not published. A version is published once:
-any change is a new version.
+any change is a new version, and only its seal is ever made again.
+
+### Whose a plugin is
+
+`source.json` names the commit of the version and the number GitHub gives its
+repository. The commit has to be the one of the tag `v<version>` there, and the
+repository has to have that number, so nobody takes a name that was left free.
+A plugin that moves to another repository always waits for a moderator.
 
 The checks look for known problems and can miss others. They do not mean that
 Tisty endorses a plugin: its author answers for it.
@@ -80,8 +90,9 @@ newer rules from Tisty.
 ## When a plugin is withdrawn
 
 [`withdrawn.json`](withdrawn.json) says what was withdrawn, why and when. The
-index stops naming it, its release can no longer be downloaded, and the package
-is kept as a record. Nothing is turned off on a computer that already has it.
+signed index says so too and stops offering it, its release can no longer be
+downloaded, and the package is kept as a record. Nothing is turned off on a
+computer that already has it.
 
 ```json
 [
@@ -109,9 +120,9 @@ is kept as a record. Nothing is turned off on a computer that already has it.
   what both are held to, `index` signs the index and withdraws, and `trial` runs
   the whole road on Tisty's template with a key that is thrown away, and on
   broken copies that must not pass.
-- `docs/setup.md`: the environments, the key and the settings.
+- `docs/setup.md`: the keys, the environment and the settings.
 
-To run the trial on Linux, with Docker, Rust and Node 22, and a clone of Tisty
+To run the trial on Linux, with Docker, Rust, Node 22 and minisign 2, and a clone of Tisty
 at the commit in `tisty.commit` where `npm ci --ignore-scripts` was run:
 
 ```sh

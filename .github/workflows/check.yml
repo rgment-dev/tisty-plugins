@@ -65,13 +65,13 @@ jobs:
       - env:
           SOURCE: plugin/${{ inputs.path }}
         run: |
-          scripts/lay.sh tisty "$SOURCE" work
+          scripts/lay.sh "$SOURCE" work
           scripts/build.sh tisty work package.tar
       - if: inputs.twice
         env:
           SOURCE: plugin/${{ inputs.path }}
         run: |
-          scripts/lay.sh tisty "$SOURCE" again
+          scripts/lay.sh "$SOURCE" again
           scripts/build.sh tisty again again.tar
           scripts/alike.sh package.tar again.tar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
