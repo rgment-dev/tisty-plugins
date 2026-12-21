@@ -83,8 +83,8 @@ jobs:
 ```
 
 [`testers.json`](testers.json) names the commits taken, and until which day each
-one that is being replaced still is. Every job of that run has to be on a machine
-of GitHub's. The repository has to be public, which is what a plugin needs anyway.
+one that is being replaced still is. Every job of that run has to be on a standard
+machine of GitHub's. The repository has to be public, which is what a plugin needs anyway.
 
 The author's code runs beside the check that measures it, so the proof does not
 stop someone set on faking their own tests. That is why it replaces none of the

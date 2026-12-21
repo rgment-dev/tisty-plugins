@@ -189,8 +189,10 @@ the commits in `testers.json` are taken. With none, no plugin is published.
 To stop taking one at once, take its line out. A version already published stays,
 and is not sealed again until its author runs the new tests on that commit.
 
-**The first time**, before `TISTY_PUBLISHING` is on, call it from a repository of
-your own and see that this ends well:
+**The first time**, before `TISTY_PUBLISHING` is on, call it from a public
+repository of your own. Register there a runner of your own with the label
+`windows-latest`, and see that a run that lands on it proves nothing. Take it out,
+run it again, and see that this ends well:
 
 ```sh
 REPOSITORY=<owner>/<name> REPOSITORY_ID=<its number> COMMIT=<the commit> node scripts/tested.mjs

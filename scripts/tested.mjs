@@ -10,6 +10,8 @@ const HOW = "run Tisty's tests on that commit in your repository, as the templat
 
 export const subject = (repositoryId, commit) => `tisty plugin tests v1\n${repositoryId}\n${commit}\n`;
 
+export const testers = () => JSON.parse(readFileSync(new URL("../testers.json", import.meta.url), "utf8"));
+
 export function unproved(certificate, { repository, repositoryId, commit }, testers, on) {
   const is = (field, wanted) =>
     String(certificate[field] ?? "").toLowerCase() === wanted.toLowerCase() ? [] : [`${field} is ${certificate[field]}`];
@@ -31,7 +33,7 @@ const verified = (file, one, signer) =>
   spawnSync(
     "gh",
     [
-      ...["attestation", "verify", file, "--repo", one.repository, "--format", "json", "--deny-self-hosted-runners"],
+      ...["attestation", "verify", file, "--repo", one.repository, "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
       ...["--predicate-type", PROVES, "--signer-workflow", WORKFLOW, "--signer-digest", signer, "--source-digest", one.commit],
     ],
     { encoding: "utf8", maxBuffer: 64 << 20 },
@@ -68,8 +70,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !/^[1-9]\d*$/.test(repositoryId) || !/^[0-9a-f]{40}$/.test(commit)) {
     throw new Error("name a repository, its number and a commit");
   }
-  const testers = JSON.parse(readFileSync(new URL("../testers.json", import.meta.url), "utf8"));
-  const { proof, why } = proved({ repository, repositoryId, commit }, testers);
+  const { proof, why } = proved({ repository, repositoryId, commit }, testers());
   const said = proof ? "" : `no proof for that commit: ${HOW}`;
   console.log(proof ? `ok proved by ${proof}` : `x  ${said}\n   ${why}`);
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `verdict=${proof ? "passed" : "unfinished"}\nsaid=${said}\n`);

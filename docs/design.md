@@ -59,7 +59,8 @@ Each step of a workflow is a script, so it also runs outside of one.
   secret, and nothing either says is trusted: the next job reads what `build`
   left, as data, and nobody reads what `repeated` leaves.
 - Installing is the only step with a network, and it runs none of the scripts it
-  brings. `repeat.sh` also downloads a browser then. What is installed is read
+  brings. `repeat.sh` also downloads a browser then, with a playwright-core of its
+  own and not with the one the author installs, whose program could be anything. What is installed is read
   before any of the author's code runs, while it is still what npm sent.
 - npm installs from a shrinkwrap before the lockfile, and what is read is the
   lockfile, so a shrinkwrap is refused. A library inside another package comes
@@ -88,7 +89,11 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 - A certificate tells only of the machine that signed, and a runner of one's own
   may be called `windows-latest`. So the job that signs asks GitHub on which
-  machine each job of that run was, earlier attempts included.
+  machine each job of that run was, earlier attempts included. Its documentation
+  does not say what group 0 is, and it is what each standard machine of GitHub's
+  has. A job kept when others are tried again comes back with no group, so it is
+  told by the machine it had before.
+- Once a proposal lacks only its proof, it is not checked again until there is one.
 - A commit of a fork of this repository answers under this repository's name too.
   So the name of the workflow says nothing without a commit from `testers.json`.
 - `tests.yml` names the commit of Tisty by itself, because who calls it gets no

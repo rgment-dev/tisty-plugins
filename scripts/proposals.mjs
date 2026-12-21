@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { open, proposed, rules, told } from "./proposed.mjs";
+import { holding } from "./report.mjs";
+import { proved, testers } from "./tested.mjs";
 import { asked } from "./wanted.mjs";
 
 const AT_ONCE = 5;
@@ -23,12 +25,20 @@ const waits = (title) => {
 const settled = (last) =>
   last?.tisty === today && last.verdict !== "unfinished" && !last.checks.some((one) => one.name === "source" && one.verdict === "failed");
 
+const lacksOnlyItsProof = (last) => {
+  if (last?.tisty !== today) return false;
+  const left = holding(last.checks).filter((one) => one.verdict !== "passed");
+  return left.length === 1 && left[0].name === "tested";
+};
+
 const found = open();
 let started = 0;
 for (const { number, head, id } of found) {
   if (waits(`${id} ${head} ${today}`)) continue;
   try {
-    if (settled(told(proposed(id, head)))) continue;
+    const one = proposed(id, head);
+    const last = told(one);
+    if (settled(last) || (lacksOnlyItsProof(last) && !proved(one, testers()).proof)) continue;
   } catch (error) {
     console.log(`::warning::pull request ${number}: ${error.message.replaceAll(/\s+/g, " ")}`);
     continue;

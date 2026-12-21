@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: rgdevment/Tisty
-          ref: 81aea15277fd096331e716e86039683e681b4932
+          ref: 4573f6f0b2649cf40e4758783ecd24c0da58547e
           path: tisty
           sparse-checkout: templates/plugin/tisty
           persist-credentials: false
@@ -57,14 +57,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" \
-            --jq '.jobs[] | select((.runner_name // "") != "") | "\(.runner_group_id) \(.name)"' >jobs
-          if grep -v '^0 ' jobs; then
-            echo "::error::those ran on a machine that is not GitHub's, so nothing is proved"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" >all.json
+          jq -r '
+            [.[].jobs[] | select((.runner_name // "") != "")] as $jobs
+            | [$jobs[] | select(.runner_group_id == 0 and .runner_group_name == "GitHub Actions") | .runner_id] as $github
+            | $jobs[]
+            | (.runner_id | IN($github[])) as $known
+            | (if $known and (.runner_group_id == 0 or .runner_group_id == null) then "github" else "other" end) + " " + .name
+          ' all.json >jobs
+          if grep -v '^github ' jobs; then
+            echo "::error::those did not run on a standard machine of GitHub's, so nothing is proved"
             exit 1
           fi
-          grep -q 'tests (windows-latest)$' jobs
-          grep -q 'tests (macos-latest)$' jobs
+          grep -q '^github .*tests (windows-latest)$' jobs
+          grep -q '^github .*tests (macos-latest)$' jobs
       - run: printf 'tisty plugin tests v1\n%s\n%s\n' "$GITHUB_REPOSITORY_ID" "$GITHUB_SHA" >tisty-plugin-tests.txt
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

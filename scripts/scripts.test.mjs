@@ -376,7 +376,7 @@ process.stdout.write(process.env.SAID);
   assert.equal(asking(JSON.stringify([one()])).proof, certificate().runInvocationURI);
   assert.deepEqual(JSON.parse(readFileSync(join(at, "log"), "utf8")), [
     subject(7, COMMIT),
-    ...["--repo", "ana/kanban", "--format", "json", "--deny-self-hosted-runners"],
+    ...["--repo", "ana/kanban", "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
     ...["--predicate-type", "https://github.com/rgdevment/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
     ...["--signer-digest", TESTER, "--source-digest", COMMIT],
   ]);
@@ -396,6 +396,39 @@ test("what the proof says ran is what the check of that Tisty holds a plugin to"
   const { KINDS, LEAST } = await import(pathToFileURL(testing));
   const { kinds, coverage } = JSON.parse(/predicate: '(.*)'/.exec(readFileSync(here(".github/workflows/tests.yml"), "utf8"))[1]);
   assert.deepEqual([kinds, coverage], [KINDS, LEAST]);
+});
+
+const HOSTED = { runner_group_id: 0, runner_group_name: "GitHub Actions" };
+const OWN = { runner_group_id: 1, runner_group_name: "Default" };
+const RUN = [
+  { name: "mine / tests (windows-latest)", runner_id: 11, runner_name: "GitHub Actions 11", ...HOSTED },
+  { name: "mine / tests (macos-latest)", runner_id: 12, runner_name: "GitHub Actions 12", ...HOSTED },
+  { name: "mine / proof", runner_id: 13, runner_name: "GitHub Actions 13", ...HOSTED },
+];
+const changed = (at, more) => RUN.map((job, it) => (it === at ? { ...job, ...more } : job));
+
+test("a run with a job on another machine proves nothing, and one tried again does", onUnix, () => {
+  const text = readFileSync(here(".github/workflows/tests.yml"), "utf8");
+  const step = text.slice(text.indexOf("          gh api --paginate"), text.indexOf("      - run: printf")).replaceAll(/^ {10}/gm, "");
+  const at = write(join(scratch, "gh-jobs"), { gh: '#!/bin/sh\nprintf "%s" "$PAGES"\n' });
+  chmodSync(join(at, "gh"), 0o755);
+  const proves = (...pages) => {
+    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}`, PAGES: JSON.stringify(pages.map((jobs) => ({ jobs }))) };
+    return spawnSync("bash", ["-e", "-c", step], { cwd: at, encoding: "utf8", env }).status === 0;
+  };
+  const kept = (job) => ({ ...job, runner_group_id: null });
+  assert.equal(proves(RUN), true);
+  assert.equal(proves(RUN.slice(0, 1), RUN.slice(1)), true);
+  assert.equal(proves([...RUN, { name: "mine / skipped", runner_id: 0, runner_name: "", runner_group_id: null }]), true);
+  assert.equal(proves([...RUN, kept(RUN[0]), { ...RUN[1], runner_id: 14 }]), true);
+  assert.equal(proves(changed(0, OWN)), false);
+  assert.equal(proves(changed(1, { runner_group_name: "Default" })), false);
+  assert.equal(proves(changed(1, { runner_group_id: null })), false);
+  assert.equal(proves([...RUN, { ...RUN[0], runner_id: 9, ...OWN }]), false);
+  assert.equal(proves([...changed(0, OWN), kept(RUN[0])]), false);
+  assert.equal(proves([...RUN, { name: "theirs", runner_id: 9, runner_name: "box", ...OWN }]), false);
+  assert.equal(proves(RUN.filter((_, it) => it !== 1)), false);
+  assert.equal(proves([]), false);
 });
 
 test("nothing is signed without the proof", () => {
@@ -505,6 +538,13 @@ test("a proposal is checked once under each set of rules, and again when nothing
   assert.equal(started("refused-once", refused), 1);
   assert.equal(started("running", tried(["in_progress", 2])), 0);
   assert.equal(started("tired", tried(["completed", 2], ["completed", 4], ["completed", 6])), 0);
+  const lacking = (name) => {
+    const checks = [{ name: "rules", verdict: "passed" }, { name: "tested", verdict: "unfinished" }, { name: "socket", verdict: "unfinished" }];
+    if (name) checks.push({ name, verdict: "unfinished" });
+    return { [RESULT]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks }) };
+  };
+  assert.equal(started("no-proof", lacking()), 0);
+  assert.equal(started("no-proof-nor-antivirus", lacking("antivirus")), 1);
   const at = gh("named", opened);
   run("proposals.mjs", [], at);
   assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);

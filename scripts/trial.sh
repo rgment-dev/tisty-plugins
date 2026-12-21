@@ -13,7 +13,7 @@ printf '%s\n%s\n' "$TISTY_COMMUNITY_PASSWORD" "$TISTY_COMMUNITY_PASSWORD" |
 mkdir "$at/keys" "$at/packages"
 directory roots "$at/secrets" "$at/keys"
 echo null >"$at/keys/list.json"
-directory list "$at/secrets" "$at/keys" --until "$(date -u -d '+1 year' +%F)" --community community
+directory list "$at/secrets" "$at/keys" --until "$(date -u -d '+364 days' +%F)" --community community
 TISTY_COMMUNITY_KEY=$(cat "$at/secrets/community.secret")
 export TISTY_COMMUNITY_KEY TISTY_COMMUNITY_PASSWORD
 

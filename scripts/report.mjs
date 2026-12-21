@@ -37,8 +37,10 @@ export function checked(needs) {
   });
 }
 
+export const holding = (checks) => checks.filter((one) => !INFORMS.has(one.name));
+
 export function together(checks) {
-  const held = checks.filter((one) => !INFORMS.has(one.name));
+  const held = holding(checks);
   if (held.some((one) => one.verdict === "failed")) return "failed";
   return held.length > 0 && held.every((one) => one.verdict === "passed") ? "passed" : "unfinished";
 }
