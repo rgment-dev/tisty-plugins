@@ -100,6 +100,8 @@ Each step of a workflow is a script, so it also runs outside of one.
   other file of this repository. A test holds it to `tisty.commit`.
 - While the pinned Tisty does not measure tests, `testers.json` has to be empty,
   and a test holds that too.
+- The trial also reads every workflow with zizmor, and stops at anything from
+  medium up.
 - The trial has no repository of an author, so it looks for no proof, and nothing
   without one is signed.
 

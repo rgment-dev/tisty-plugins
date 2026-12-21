@@ -14,4 +14,4 @@ runs:
         curl -fsSL --retry 3 -o "$at.tar.gz" "https://github.com/jedisct1/minisign/releases/download/$VERSION/minisign-$VERSION-linux.tar.gz"
         echo "$SHA256  $at.tar.gz" | sha256sum --check --strict
         tar xzf "$at.tar.gz" -C "$at" minisign-linux/x86_64/minisign
-        echo "$at/minisign-linux/x86_64" >>"$GITHUB_PATH"
+        sudo install -m 0755 "$at/minisign-linux/x86_64/minisign" /usr/local/bin/minisign
