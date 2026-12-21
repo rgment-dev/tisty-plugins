@@ -1,0 +1,38 @@
+name: Watch Tisty
+
+# Reads what was merged in Tisty instead of being told by it, so neither repository holds a token of the other.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+
+jobs:
+  watch:
+    if: github.ref == 'refs/heads/main' && vars.TISTY_PUBLISHING == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write # to start a run for each new version
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgdevment/Tisty
+          ref: main
+          path: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/watch.mjs main

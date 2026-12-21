@@ -1,0 +1,91 @@
+name: Index
+
+# The index is made again from what is published, so a run that is skipped or lost leaves nothing out of the next one.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [withdrawn.json]
+  schedule:
+    - cron: "41 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: index
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main' && vars.TISTY_PUBLISHING == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: signing
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+      - name: Bring each published package and the last index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir packages
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name | select(test("^directory-[0-9]+$") | not)' >tags
+          while read -r tag; do
+            gh release download "$tag" --dir packages --pattern '*.zip'
+          done <tags
+          last=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name | select(test("^directory-[0-9]+$"))' | sort -V | tail -1)
+          if [ -n "$last" ]; then gh release download "$last" --dir last --pattern directory.json; fi
+      - id: sign
+        env:
+          TISTY_DIRECTORY_KEY: ${{ secrets.TISTY_DIRECTORY_KEY }}
+          TISTY_DIRECTORY_CERTIFICATE: ${{ vars.TISTY_DIRECTORY_CERTIFICATE }}
+        run: |
+          args=(--repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)
+          [ -f last/directory.json ] && args+=(--previous last/directory.json)
+          target/release/tisty-directory index packages directory.json "${args[@]}"
+          if [ -f directory.json ]; then echo signed=true >>"$GITHUB_OUTPUT"; fi
+      - if: steps.sign.outputs.signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: directory
+          path: directory.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the releases
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.sign.outputs.signed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: directory
+          path: directory
+      - if: needs.sign.outputs.signed
+        run: |
+          issued=$(jq -r '.body | fromjson | .issued' directory/directory.json)
+          gh release create "directory-$issued" directory/directory.json --title "Index $issued" --latest \
+            --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
+      # Only once the index stopped naming them: a draft keeps the package as a record, and nobody can download it.
+      - run: |
+          node scripts/withdrawn.mjs >withdrawn.tags
+          while read -r tag; do
+            gh release edit "$tag" --draft
+            echo "withdrew $tag"
+          done <withdrawn.tags

@@ -1,0 +1,218 @@
+name: Check a plugin
+
+# Builds one plugin from one commit and checks what comes out. It holds no secret, and nothing in it can write.
+on:
+  workflow_call:
+    inputs:
+      repository:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+      path:
+        required: true
+        type: string
+      official:
+        required: true
+        type: boolean
+    outputs:
+      sha256:
+        value: ${{ jobs.rules.outputs.sha256 }}
+      class:
+        value: ${{ jobs.rules.outputs.class }}
+      print:
+        value: ${{ jobs.rules.outputs.print }}
+      report:
+        value: ${{ jobs.report.outputs.report }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The only job that runs the plugin's own code. Nothing it says is trusted: the next one reads what it left.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tisty
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.commit }}
+          path: plugin
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - env:
+          SOURCE: plugin/${{ inputs.path }}
+        run: |
+          scripts/lay.sh tisty "$SOURCE" work
+          scripts/build.sh tisty work package.tar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: package.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  # Reads the source again from its commit, and the package as data. The fingerprint everything else is held to comes from here.
+  rules:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.judge.outputs.sha256 }}
+      class: ${{ steps.judge.outputs.class }}
+      print: ${{ steps.judge.outputs.print }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tisty
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.commit }}
+          path: plugin
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: tisty
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: built
+      - id: judge
+        env:
+          SOURCE: plugin/${{ inputs.path }}
+          OFFICIAL: ${{ inputs.official && '--official' || '' }}
+        run: |
+          set -o pipefail
+          echo '```text' >>"$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >>"$GITHUB_STEP_SUMMARY"' EXIT
+          scripts/judge.sh tisty "$SOURCE" built/package.tar checked $OFFICIAL 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          for fact in sha256 class print; do
+            echo "$fact=$(jq -r ".$fact" checked/facts.json)" >>"$GITHUB_OUTPUT"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked
+          path: checked
+          if-no-files-found: error
+          retention-days: 40
+
+  browser:
+    needs: rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/tisty
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install --with-deps chromium
+        working-directory: tisty
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked
+          path: checked
+      - env:
+          SHA256: ${{ needs.rules.outputs.sha256 }}
+        run: |
+          echo "$SHA256  checked/package.zip" | sha256sum --check
+          unzip -q checked/package.zip -d opened
+          node scripts/browser.mjs tisty opened checked/told.json
+
+  vulnerabilities:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.commit }}
+          path: plugin
+          persist-credentials: false
+      # An osv-scanner.toml beside the lockfile can silence it, and that folder is the author's: an empty one here wins.
+      - run: touch nothing-ignored.toml
+      - uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        with:
+          scan-args: |-
+            --config=nothing-ignored.toml
+            --lockfile=plugin/${{ inputs.path }}/package-lock.json
+
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.commit }}
+          path: plugin
+          persist-credentials: false
+      # Only the plugin: the rest of what is here is this repository's and has its own analysis.
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          source-root: plugin/${{ inputs.path }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          upload: never
+          output: alerts
+      - run: node scripts/alerts.mjs alerts
+
+  scorecard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      score: ${{ steps.score.outputs.score }}
+    steps:
+      # It tells about the repository, not about the package, so a low score or none never stops a plugin.
+      - id: score
+        continue-on-error: true
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ inputs.repository }}
+          IMAGE: ghcr.io/ossf/scorecard:v5.7.0@sha256:70b14bcf41b0a1dda48742257a95bf284f81a6dca866e5c96e3f533bb102666f
+        run: |
+          docker run --rm --env GITHUB_AUTH_TOKEN "$IMAGE" --repo="github.com/$REPOSITORY" --format=json >score.json
+          jq -r '.checks[] | "\(.score)\t\(.name)\t\(.reason)"' score.json
+          echo "score=$(jq -r .score score.json)" >>"$GITHUB_OUTPUT"
+
+  report:
+    if: ${{ !cancelled() }}
+    needs: [build, rules, browser, vulnerabilities, code, scorecard]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: report
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node scripts/report.mjs >report.md
+          cat report.md >>"$GITHUB_STEP_SUMMARY"
+          { echo 'report<<END_OF_REPORT'; cat report.md; echo END_OF_REPORT; } >>"$GITHUB_OUTPUT"

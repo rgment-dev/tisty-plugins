@@ -1,0 +1,181 @@
+name: Publish a plugin
+run-name: ${{ inputs.id }} ${{ inputs.version }} ${{ inputs.commit }}
+
+# One version of one plugin. The inputs only name it: where it comes from is what main of Tisty says.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-${{ inputs.id }}-${{ inputs.version }}
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main' && vars.TISTY_PUBLISHING == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      kind: ${{ steps.resolve.outputs.kind }}
+      repository: ${{ steps.resolve.outputs.repository }}
+      path: ${{ steps.resolve.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgdevment/Tisty
+          ref: main
+          path: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - id: resolve
+        env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/resolve.mjs main
+      # What was merged in Tisty, kept for the signing to hold the package to. Of an official, as its commit has it.
+      - env:
+          ID: ${{ inputs.id }}
+          COMMIT: ${{ inputs.commit }}
+          KIND: ${{ steps.resolve.outputs.kind }}
+        run: |
+          mkdir merged
+          if [ "$KIND" = official ]; then
+            git -C main show "$COMMIT:core-plugins/$ID/manifest.json" >merged/manifest.json
+            git -C main show "$COMMIT:core-plugins/$ID/review.json" >merged/review.json || rm merged/review.json
+          else
+            cp "main/community-plugins/$ID/manifest.json" merged/manifest.json
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merged
+          path: merged
+          if-no-files-found: error
+          retention-days: 40
+
+  check:
+    needs: resolve
+    uses: ./.github/workflows/check.yml
+    with:
+      repository: ${{ needs.resolve.outputs.repository }}
+      commit: ${{ inputs.commit }}
+      path: ${{ needs.resolve.outputs.path }}
+      official: ${{ needs.resolve.outputs.kind == 'official' }}
+
+  # A person reads the summary of this run and says yes or no. The environment holds the reviewers, and no secret.
+  approve:
+    needs: check
+    if: contains(fromJSON('["risky", "critical"]'), needs.check.outputs.class)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: approval
+    permissions:
+      actions: read # to read the environment's own rules
+    steps:
+      # GitHub makes an environment nobody set up, with no reviewers: getting here would then mean nothing.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/approval" --jq '.protection_rules[].type' | grep -qx required_reviewers
+
+  # The only job that sees the key. It runs nothing but this repository's own signer, which reads the package as data.
+  sign:
+    needs: [resolve, check, approve]
+    if: >-
+      !cancelled() && needs.check.result == 'success'
+      && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: signing
+    outputs:
+      sha256: ${{ steps.sign.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Built with no cache another job could have written, and before the key is in reach.
+      - run: cargo build --release --locked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checked
+          path: checked
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: merged
+          path: merged
+      - id: sign
+        env:
+          TISTY_DIRECTORY_KEY: ${{ secrets.TISTY_DIRECTORY_KEY }}
+          TISTY_DIRECTORY_CERTIFICATE: ${{ vars.TISTY_DIRECTORY_CERTIFICATE }}
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
+          APPROVED: ${{ needs.approve.result == 'success' && '--approved' || '' }}
+        run: |
+          review=merged/review.json
+          [ -f "$review" ] || review="reviews/$ID-$VERSION.json"
+          args=(--sha256 "$SHA256" --manifest merged/manifest.json)
+          [ -f "$review" ] && args+=(--review "$review")
+          mkdir signed
+          target/release/tisty-directory sign checked/package.zip "signed/$ID-$VERSION.zip" "${args[@]}" $APPROVED >facts.json
+          cat facts.json
+          echo "sha256=$(jq -r .sha256 facts.json)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: signed
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [resolve, check, sign]
+    if: "!cancelled() && needs.sign.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release
+      actions: write # to start the index
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: signed
+      - env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          REPOSITORY: ${{ needs.resolve.outputs.repository }}
+          SHA256: ${{ needs.sign.outputs.sha256 }}
+          REPORT: ${{ needs.check.outputs.report }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          package="signed/$ID-$VERSION.zip"
+          echo "$SHA256  $package" | sha256sum --check
+          {
+            echo "Built from [\`${COMMIT:0:12}\`](https://github.com/$REPOSITORY/tree/$COMMIT) by [this run]($RUN)."
+            printf '\n%s\n\n' "$REPORT"
+            echo "SHA-256 \`$SHA256\`"
+            echo
+            echo "The checks look for known problems and can miss others. They are no endorsement: its author answers for it."
+          } >notes.md
+          gh release create "$ID-v$VERSION" "$package" --title "$ID $VERSION" --notes-file notes.md --latest=false
+      - run: gh workflow run index.yml

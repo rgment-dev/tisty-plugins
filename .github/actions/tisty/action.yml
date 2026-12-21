@@ -1,0 +1,15 @@
+name: Tisty's rules
+description: Tisty at the one commit this repository takes its rules and formats from, in tisty/
+
+runs:
+  using: composite
+  steps:
+    - id: at
+      shell: bash
+      run: echo "commit=$(cat tisty.commit)" >>"$GITHUB_OUTPUT"
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: rgdevment/Tisty
+        ref: ${{ steps.at.outputs.commit }}
+        path: tisty
+        persist-credentials: false
