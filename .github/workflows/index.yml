@@ -33,9 +33,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
           mkdir packages
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
-            --jq '.[] | select(.draft | not) | .tag_name | select(test("^directory-[0-9]+$") | not)' >tags
+          node scripts/releases.mjs >tags
           while read -r tag; do
             gh release download "$tag" --dir packages --pattern '*.zip'
           done <tags
@@ -84,8 +84,9 @@ jobs:
             --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
       # Only once the index stopped naming them: a draft keeps the package as a record, and nobody can download it.
       - run: |
-          node scripts/withdrawn.mjs >withdrawn.tags
+          node scripts/releases.mjs --withdrawn >withdrawn.tags
           while read -r tag; do
             gh release edit "$tag" --draft
             echo "withdrew $tag"
           done <withdrawn.tags
+      - run: node scripts/releases.mjs --unmatched

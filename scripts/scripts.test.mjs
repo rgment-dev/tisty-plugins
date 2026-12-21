@@ -9,7 +9,7 @@ import { alerts } from "./alerts.mjs";
 import { asking } from "./asking.mjs";
 import { loose, misnamed } from "./deps.mjs";
 import { report } from "./report.mjs";
-import { holds, isWithdrawn, ofTag, tagOf, wanted } from "./wanted.mjs";
+import { holds, isWithdrawn, ofTag, tagOf, unmatched, wanted } from "./wanted.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "tisty-plugins-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -109,10 +109,11 @@ test("a commit is only the repository's when a branch or a tag has it", () => {
 });
 
 test("a release says which plugin it is of, and the index is of none", () => {
-  for (const one of [{ id: "kanban-v2", version: "1.0.0" }, { id: "kanban", version: "1.0.0-beta.1" }]) {
+  const releases = [["kanban-v2", "1.0.0"], ["kanban", "1.0.0-beta.1"], ["kanban", "1.0.0-v2"], ["kanban-v2", "1.0.0-v2.0.0"]];
+  for (const one of releases.map(([id, version]) => ({ id, version }))) {
     assert.deepEqual(ofTag(tagOf(one)), one);
   }
-  assert.equal(ofTag("directory-1797860675"), null);
+  for (const tag of ["directory-1797860675", "rehearsal", "notes-v2"]) assert.equal(ofTag(tag), null);
 });
 
 test("a withdrawal reaches the versions it names, or all of them", () => {
@@ -121,6 +122,12 @@ test("a withdrawal reaches the versions it names, or all of them", () => {
   assert.equal(isWithdrawn({ id: "kanban", version: "1.0.1" }, some), false);
   assert.equal(isWithdrawn({ id: "kanban-v1", version: "1.0.0" }, some), false);
   assert.equal(isWithdrawn({ id: "kanban", version: "9.0.0" }, [{ id: "kanban", versions: ["*"] }]), true);
+});
+
+test("a withdrawal that names nothing published is told", () => {
+  const published = [{ id: "kanban", version: "1.0.0" }];
+  assert.deepEqual(unmatched([{ id: "kanban", versions: ["1.0.0"] }, { id: "kanban", versions: ["*"] }], published), []);
+  assert.deepEqual(unmatched([{ id: "kanban", versions: ["1.0.0", "1.0.1"] }, { id: "kanbam", versions: ["*"] }], published), ["kanban 1.0.1", "kanbam *"]);
 });
 
 const locked = (at, one) => ({ lockfileVersion: 3, packages: { "": {}, [at]: one } });
@@ -232,6 +239,13 @@ test("the watch starts only the versions that were neither published nor tried",
   const said = run("watch.mjs", [tisty], at);
   assert.equal(said.status, 0, said.stderr);
   assert.equal(readFileSync(join(at, "started"), "utf8"), `workflow run plugin.yml -f id=fresh -f version=1.0.0 -f commit=${COMMIT}\n`);
+});
+
+test("the index takes only the releases that are of a plugin", onUnix, () => {
+  const at = answering("gh-releases", { "repos/o/r/releases": ["kanban-v1.0.0-v2", "directory-1797860675", "rehearsal"] });
+  assert.equal(run("releases.mjs", [], at).stdout, "kanban-v1.0.0-v2\n");
+  assert.equal(run("releases.mjs", ["--withdrawn"], at).stdout, "");
+  assert.equal(run("releases.mjs", ["--unmatched"], at).status, 0);
 });
 
 test("a run builds only what main of Tisty names, once", onUnix, () => {

@@ -84,9 +84,21 @@ export const isWithdrawn = ({ id, version }, withdrawn) =>
 
 /** The plugin and version a release is of, from its tag; null for one that is not of a plugin. */
 export function ofTag(tag) {
-  const at = tag.lastIndexOf("-v");
-  const said = { id: tag.slice(0, at), version: tag.slice(at + 2) };
-  return at > 0 && ID.test(said.id) && VERSION.test(said.version) ? said : null;
+  // A prerelease may hold a `-v` too, and an id never holds a dot, so at most one place splits it into both.
+  return (
+    [...tag.matchAll(/-v/g)]
+      .map(({ index: at }) => ({ id: tag.slice(0, at), version: tag.slice(at + 2) }))
+      .find(({ id, version }) => ID.test(id) && VERSION.test(version)) ?? null
+  );
+}
+
+/** What withdrawn.json names that was never published: a slip there would leave on offer what someone meant to stop. */
+export function unmatched(withdrawn, published) {
+  return withdrawn.flatMap(({ id, versions }) =>
+    versions
+      .filter((version) => !published.some((one) => one.id === id && (version === "*" || one.version === version)))
+      .map((version) => `${id} ${version}`),
+  );
 }
 
 /** What gh answers for this repository, every page of it. */

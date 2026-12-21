@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use semver::Version;
 use serde::Deserialize;
 use tisty_plugin::archive::{LIMITS, contents};
-use tisty_plugin::directory::{Directory, Entry, Shown, delivered, opened, seal};
+use tisty_plugin::directory::{Directory, Entry, Sealed, Shown, delivered, opened, seal};
 use tisty_plugin::package::{MANIFEST, sha256};
 use tisty_plugin::trust::Roots;
 
@@ -138,7 +138,7 @@ fn shown(asked: &[tisty_plugin::manifest::Permission]) -> Vec<Shown> {
     shown
 }
 
-/// The index, signed and read back as the app reads it. None when it would say what the last one said.
+/// The index, signed and read back as the app reads it. None when it would say what the last one said, under the same key.
 pub fn signed(
     entries: Vec<Entry>,
     previous: Option<&[u8]>,
@@ -150,7 +150,10 @@ pub fn signed(
         .map(|bytes| opened(bytes, signer.root(), &[], None))
         .transpose()
         .map_err(|e| format!("the last index does not hold: {e:?}"))?;
-    if last.as_ref().is_some_and(|one| one.entries == entries) {
+    let same_key = previous
+        .and_then(|bytes| serde_json::from_slice::<Sealed>(bytes).ok())
+        .is_some_and(|one| one.signed.certificate == signer.certificate);
+    if same_key && last.as_ref().is_some_and(|one| one.entries == entries) {
         return Ok(None);
     }
     // The app refuses an index older than the last it saw.

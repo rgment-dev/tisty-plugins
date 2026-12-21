@@ -393,6 +393,31 @@ fn an_index_that_would_say_the_same_is_not_signed_again_and_a_new_one_is_always_
 }
 
 #[test]
+fn an_index_is_signed_again_when_the_key_changes() {
+    let folder = tempfile::tempdir().unwrap();
+    let next = || {
+        made(folder.path(), Timestamp::now()).unwrap();
+        let kept = |name: &str| {
+            std::fs::read_to_string(folder.path().join(format!("{name}.txt"))).unwrap()
+        };
+        Signer::read(&kept(KEY), &kept(CERTIFICATE)).unwrap()
+    };
+    let (leaked, new) = (next(), next());
+    let packages = vec![case("kanban-board", "1.0.0", "").signed(&leaked)];
+    let named = || entries(&packages, &[], REPOSITORY, roots(&new)).unwrap();
+    let first = indexed(named(), None, &packages, 5_000, &leaked)
+        .unwrap()
+        .unwrap();
+
+    let again = indexed(named(), Some(&first), &packages, 6_000, &new)
+        .unwrap()
+        .unwrap();
+
+    let sealed: tisty_plugin::directory::Sealed = serde_json::from_slice(&again).unwrap();
+    assert_eq!(sealed.signed.certificate, new.certificate);
+}
+
+#[test]
 fn a_key_is_never_left_inside_a_repository() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir(folder.path().join(".git")).unwrap();
