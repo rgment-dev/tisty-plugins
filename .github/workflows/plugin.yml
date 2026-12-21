@@ -98,7 +98,7 @@ jobs:
   sign:
     needs: [resolve, check, approve]
     if: >-
-      !cancelled() && needs.check.result == 'success'
+      !cancelled() && vars.TISTY_PUBLISHING == 'on' && needs.check.result == 'success'
       && (needs.approve.result == 'success' || needs.approve.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -145,7 +145,7 @@ jobs:
 
   publish:
     needs: [resolve, check, sign]
-    if: "!cancelled() && needs.sign.result == 'success'"
+    if: "!cancelled() && vars.TISTY_PUBLISHING == 'on' && needs.sign.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
