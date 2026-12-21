@@ -21,23 +21,27 @@ can propose a change to this one, and neither holds a token of the other.
 
 ## What happens to a version
 
-1. **It is found.** Every hour this repository reads `main` of Tisty and starts
+1. **It is checked before it is merged.** Every ten minutes this repository reads
+   the open pull requests of Tisty that propose a plugin, builds and checks each
+   one as below, and tells the result in public. Tisty reads it there.
+2. **It is found.** Every hour this repository reads `main` of Tisty and starts
    a run for each version that has none.
-2. **It is built** from the exact commit the manifest names, in a container that
+3. **It is built** from the exact commit the manifest names, in a container that
    sees only the plugin. Installing runs no scripts, and after it there is no
    network. The job holds no secret.
-3. **It is checked** in other jobs: Tisty's own rules on structure, manifest,
+4. **It is checked** again, in other jobs: Tisty's own rules on structure, manifest,
    permissions, licenses and the 2 MB limit; each page opened in Chromium under
-   Tisty's isolation; known vulnerabilities; static analysis of the source. The
-   OpenSSF Scorecard of its repository informs and never stops it. A check that
-   did not run is told as not run.
-4. **It is approved** by a person when it asks for a risky or critical
+   Tisty's isolation; known vulnerabilities; static analysis of the source; and
+   the engines of VirusTotal. A community plugin that no antivirus read is not
+   published. The OpenSSF Scorecard of its repository informs and never stops it.
+   A check that did not run is told as not run.
+5. **It is approved** by a person when it asks for a risky or critical
    permission. A critical one also needs the maker's own signature, which is not
    kept here.
-5. **It is signed** in a job that never runs the plugin. The signer takes only
+6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
    merged, and judges it once more as Tisty does when it installs one.
-6. **It is published** as a release of its own, and the signed index,
+7. **It is published** as a release of its own, and the signed index,
    `directory.json`, is made again from all of them.
 
 If a check fails, that version is not published. A version is published once:
@@ -45,6 +49,33 @@ any change is a new version.
 
 The checks look for known problems and can miss others. They do not mean that
 Tisty endorses a plugin: its author answers for it.
+
+### Reading the result of a proposal
+
+It is a file on the branch `results`, named by the plugin, the SHA-256 of its
+`manifest.json` byte by byte, and the commit in its `source.json`:
+
+```text
+https://raw.githubusercontent.com/rgdevment/tisty-plugins/results/<id>/<sha256>-<commit>.json
+```
+
+| Field | What it says |
+| :-- | :-- |
+| `v` | 1 |
+| `id`, `version`, `manifest`, `commit` | What was judged |
+| `tisty` | The commit of Tisty whose rules judged it |
+| `verdict` | `passed`, `failed`, or `unfinished` when a check that can stop it did not answer |
+| `class` | Its riskiest permission: `minimal`, `medium`, `risky` or `critical`. `null` if the rules did not pass |
+| `print`, `size` | The package's fingerprint, and its bytes as a `.zip` |
+| `checks` | Each one, with its `name`, `verdict`, `said`, `what` and `url` |
+| `run`, `at` | The run that told it, and when |
+
+No file means no answer yet. Only `passed` is a pass, and it opens no door here:
+once merged, the version is built and checked again. The `manifest.json` proposed
+has to be, byte by byte, the one of the author's repository at that commit. One
+that is `unfinished`, or that failed at its `source`, is tried again up to three
+times a day, and every open proposal is judged again when this repository takes
+newer rules from Tisty.
 
 ## When a plugin is withdrawn
 
@@ -73,8 +104,9 @@ is kept as a record. Nothing is turned off on a computer that already has it.
   code, from the commit in `tisty.commit`, so the app and this repository
   cannot disagree on a format.
 - `scripts/`: each step a workflow takes, so it also runs outside of one.
-- `.github/workflows/`: `watch` finds, `plugin` publishes one version, `check`
-  is what it is held to, `index` signs the index and withdraws, and `trial` runs
+- `.github/workflows/`: `proposals` finds what is proposed and `proposal` checks
+  one, `watch` finds what was merged, `plugin` publishes one version, `check` is
+  what both are held to, `index` signs the index and withdraws, and `trial` runs
   the whole road on Tisty's template with a key that is thrown away, and on
   broken copies that must not pass.
 - `docs/setup.md`: the environments, the key and the settings.

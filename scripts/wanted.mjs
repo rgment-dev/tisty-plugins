@@ -101,9 +101,9 @@ export function unmatched(withdrawn, published) {
   );
 }
 
-/** What gh answers for this repository, every page of it. */
-export function asked(path, pick) {
-  const said = spawnSync("gh", ["api", "--paginate", `repos/${process.env.GITHUB_REPOSITORY}/${path}`, "--jq", pick], {
+/** What gh answers for this repository, or another one, every page of it. */
+export function asked(path, pick, repository = process.env.GITHUB_REPOSITORY) {
+  const said = spawnSync("gh", ["api", "--paginate", `repos/${repository}/${path}`, "--jq", pick], {
     encoding: "utf8",
     maxBuffer: 64 << 20,
   });

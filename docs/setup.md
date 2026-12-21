@@ -68,7 +68,41 @@ Without it the explorer reads nothing.
   protection on.
 - *Collaborators*: nobody.
 
-## 5. Rehearsing a withdrawal
+## 5. The antivirus
+
+A community plugin is not published until an antivirus reads it.
+
+1. Register in [VirusTotal Community](https://www.virustotal.com/gui/join-us).
+   It is free, and one account is all it allows.
+2. Copy the key from [your API key](https://www.virustotal.com/gui/my-apikey).
+3. *Settings › Secrets and variables › Actions › Secrets*: a repository secret
+   called `VIRUSTOTAL_KEY`.
+
+It is a secret of the repository because two workflows use it. Only the job that
+sends the finished package reads it, and that job runs nothing of the plugin's.
+
+- **What it takes:** 4 requests a minute and 500 a day. A check spends some 10.
+- **What it asks:** its public key must not be used in a commercial product or
+  service. If Tisty ever charges for plugins, this needs a paid one.
+- **What it shares:** each package sent stays with VirusTotal and those who work
+  with it. They are packages that are to be public.
+- **If it is down** for half an hour, a proposal is tried again by itself. A
+  version already merged is not: run *Publish a plugin* again for it.
+- **If one engine is wrong** about a plugin, it is stopped all the same. Ask that
+  engine to correct it, and run *Check a proposal* or *Publish a plugin* again.
+
+**Socket** is not used yet and is told as not run. Its free account at
+[socket.dev](https://socket.dev) has one API token, which is enough, and there is
+nothing to do with it until a check here uses it.
+
+## 6. Checking proposals
+
+*Settings › Secrets and variables › Actions › Variables*: a repository variable
+`TISTY_CHECKING` with the value `on`. From then on each pull request of Tisty
+that proposes a plugin is checked, and its result goes to the branch `results`,
+which the first one makes. Nothing is signed or published by it.
+
+## 7. Rehearsing a withdrawal
 
 Withdrawing rests on GitHub turning a published release back into a draft and no
 longer serving its files. Its documentation does not say so in full, so see it
@@ -83,7 +117,7 @@ curl -sIL https://github.com/rgdevment/tisty-plugins/releases/download/rehearsal
 The last line has to end in 404. If it does not, do not go on: a withdrawn
 package could still be downloaded. Delete the draft when you are done.
 
-## 6. Turning it on
+## 8. Turning it on
 
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
@@ -114,5 +148,5 @@ cargo run --release --locked -- open directory.json . --root <root>
   lines of `Cargo.toml`, run `cargo update -p tisty-plugin -p tisty-share-proto`,
   and let the trial pass.
 - **If plugins stop coming:** GitHub turns a scheduled workflow off after 60 days
-  with no activity in a public repository. *Actions › Watch Tisty › Enable*.
-- **Socket and VirusTotal** are told as not run until there is an account.
+  with no activity in a public repository. *Actions › Watch Tisty › Enable*,
+  and the same for *Watch proposals* and *Index*.

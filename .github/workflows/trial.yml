@@ -46,6 +46,7 @@ jobs:
       commit: ${{ needs.tools.outputs.tisty }}
       path: templates/plugin
       official: false
+      antivirus: false
 
   signed:
     needs: template

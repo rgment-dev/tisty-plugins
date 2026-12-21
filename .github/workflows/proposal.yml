@@ -1,0 +1,92 @@
+name: Check a proposal
+run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }}
+
+# Checks what a pull request of Tisty proposes before it is merged, and tells the result in public. It signs nothing:
+# once merged, the version is built and checked again.
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        required: true
+        type: string
+      head:
+        description: The last commit of the pull request
+        required: true
+        type: string
+      tisty:
+        description: The commit in tisty.commit, which only names the run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proposal-${{ inputs.id }}-${{ inputs.head }}
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main' && vars.TISTY_CHECKING == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      repository: ${{ steps.resolve.outputs.repository }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      path: ${{ steps.resolve.outputs.path }}
+      manifest: ${{ steps.resolve.outputs.manifest }}
+      verdict: ${{ steps.resolve.outputs.verdict }}
+      said: ${{ steps.resolve.outputs.said }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        env:
+          ID: ${{ inputs.id }}
+          HEAD: ${{ inputs.head }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/proposal.mjs
+
+  check:
+    needs: resolve
+    if: needs.resolve.outputs.verdict == ''
+    uses: ./.github/workflows/check.yml
+    with:
+      repository: ${{ needs.resolve.outputs.repository }}
+      commit: ${{ needs.resolve.outputs.commit }}
+      path: ${{ needs.resolve.outputs.path }}
+      official: false
+      antivirus: true
+      manifest: ${{ needs.resolve.outputs.manifest }}
+    secrets:
+      VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
+
+  # Runs nothing of the plugin's. It reads what the report left, and writes only to the branch of results.
+  tell:
+    needs: [resolve, check]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the branch of results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.resolve.outputs.verdict == ''
+        continue-on-error: true
+        with:
+          name: report
+          path: report
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ inputs.id }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
+          MANIFEST: ${{ needs.resolve.outputs.manifest }}
+          VERDICT: ${{ needs.resolve.outputs.verdict }}
+          SAID: ${{ needs.resolve.outputs.said }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/result.mjs report/report.json

@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { alerts } from "./alerts.mjs";
+import { scanned, verdict } from "./antivirus.mjs";
 import { asking } from "./asking.mjs";
 import { loose, misnamed } from "./deps.mjs";
-import { report } from "./report.mjs";
+import { compared, proposing, resultAt, rules } from "./proposed.mjs";
+import { checked, report, together } from "./report.mjs";
 import { holds, isWithdrawn, ofTag, tagOf, unmatched, wanted } from "./wanted.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "tisty-plugins-"));
@@ -209,6 +212,75 @@ test("what did not run is never told as passed", () => {
   }
 });
 
+const ran = (verdicts = {}) => {
+  const passing = Object.fromEntries(["build", "rules", "browser", "vulnerabilities", "code"].map((name) => [name, { result: "success" }]));
+  return { ...passing, antivirus: { result: "success", outputs: { verdict: "passed", said: "none of 60" } }, ...verdicts };
+};
+
+test("a proposal passes only when each check that can stop it ran and passed", () => {
+  const all = (verdicts) => together(checked(ran(verdicts)));
+  assert.equal(all(), "passed");
+  assert.equal(all({ code: { result: "failure" } }), "failed");
+  assert.equal(all({ code: { result: "cancelled" } }), "unfinished");
+  assert.equal(all({ antivirus: { result: "skipped" } }), "unfinished");
+  assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "unfinished", said: "no account" } } }), "unfinished");
+  assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "failed", said: "1 of 60" } } }), "failed");
+  assert.equal(all({ rules: { result: "failure" }, browser: { result: "skipped" }, antivirus: { result: "skipped" } }), "failed");
+  assert.equal(together([]), "unfinished");
+});
+
+test("one engine stops a package, and a handful that say nothing do not clear it", () => {
+  assert.equal(verdict({ undetected: 60, malicious: 1 }).verdict, "failed");
+  assert.equal(verdict({ undetected: 60, suspicious: 1 }).verdict, "failed");
+  assert.equal(verdict({ undetected: 60, "type-unsupported": 12 }).verdict, "passed");
+  assert.equal(verdict({ undetected: 3, timeout: 60 }).verdict, "unfinished");
+  assert.equal(verdict(undefined).verdict, "unfinished");
+});
+
+test("the antivirus waits for its answer, and with none it never says clean", async () => {
+  const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
+  const analysis = (status, stats) => ok({ attributes: { status, stats } });
+  const with_ = async (key, ...answers) => {
+    const asked = [];
+    const ask = async (url, how) => {
+      asked.push([url.split("/v3/")[1], how.method ?? "GET", how.headers["x-apikey"]]);
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      if (next instanceof Error) throw next;
+      return next;
+    };
+    return { ...(await scanned(Buffer.from("zip"), key, { ask, wait: async () => {} })), asked };
+  };
+  const busy = { ok: false, status: 429 };
+  const clean = await with_("k", busy, ok({ id: "a=" }), analysis("queued", {}), new Error("cut"), analysis("completed", { undetected: 60 }));
+  assert.equal(clean.verdict, "passed");
+  assert.deepEqual(clean.asked[1], ["files", "POST", "k"]);
+  assert.deepEqual(clean.asked.at(-1), ["analyses/a%3D", "GET", "k"]);
+  assert.equal((await with_("", busy)).asked.length, 0);
+  for (const answers of [[busy], [{ ok: false, status: 401 }], [ok({ id: "a" }), analysis("queued", {})]]) {
+    assert.equal((await with_("k", ...answers)).verdict, "unfinished");
+  }
+  assert.equal((await with_("", busy)).verdict, "unfinished");
+});
+
+test("only a pull request that touches the two files of one plugin proposes it", () => {
+  const of = (...paths) => proposing(paths.map((path) => ({ status: "added", path })));
+  assert.equal(of("community-plugins/kanban/manifest.json", "community-plugins/kanban/source.json"), "kanban");
+  assert.equal(of("community-plugins/kanban/source.json"), "kanban");
+  assert.equal(of("community-plugins/kanban/manifest.json", "community-plugins/other/manifest.json"), null);
+  assert.equal(of("community-plugins/kanban/manifest.json", ".github/workflows/ci.yml"), null);
+  assert.equal(of("community-plugins/moderators.json"), null);
+  assert.equal(of("community-plugins/../manifest.json"), null);
+  assert.equal(of(), null);
+  assert.equal(proposing([{ status: "removed", path: "community-plugins/kanban/manifest.json" }]), null);
+});
+
+test("versions are ordered as semver orders them", () => {
+  const rising = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1-0", "1.9.0", "1.10.0"];
+  for (const [at, one] of rising.entries()) {
+    for (const [other, that] of rising.entries()) assert.equal(compared(one, that), Math.sign(at - other), `${one} ${that}`);
+  }
+});
+
 // Stands for gh: it answers from a file by the path asked, and writes down each workflow it is told to start.
 const answering = (name, answers) => {
   const at = write(join(scratch, name), {
@@ -262,4 +334,125 @@ test("a run builds only what main of Tisty names, once", onUnix, () => {
   assert.match(why(free, { ID: "other" }), /names no plugin/);
   const taken = answering("gh-taken", { "repos/o/r/git/matching-refs/tags/cerebro-v0.4.1": ["refs/tags/cerebro-v0.4.1"] });
   assert.match(why(taken), /published already/);
+});
+
+test("the author's manifest has to be the one proposed, byte by byte", onUnix, () => {
+  const at = write(join(scratch, "same"), { "manifest.json": '{"id":"kanban"}', "spaced.json": '{"id": "kanban"}' });
+  const print = createHash("sha256").update('{"id":"kanban"}').digest("hex");
+  const same = (name) => spawnSync("bash", [fileURLToPath(new URL("same.sh", import.meta.url)), join(at, name), print]).status;
+  assert.deepEqual(["manifest.json", "spaced.json", "none.json"].map(same), [0, 1, 1]);
+});
+
+const HEAD = "b".repeat(40);
+const MANIFEST = JSON.stringify({ id: "kanban", version: "1.1.0", repository: "https://github.com/ana/kanban" });
+const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT };
+
+// As the one above, but told apart by the whole path, and with bytes, errors and what it was sent.
+const gh = (name, answers) => {
+  const at = write(join(scratch, name), {
+    gh: `#!/usr/bin/env node
+const { appendFileSync, readFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const answers = ${JSON.stringify(answers)};
+const log = (one) => appendFileSync(${JSON.stringify(join(scratch, name, "log"))}, JSON.stringify(one) + "\\n");
+if (args[0] === "workflow") { log(args); process.exit(0); }
+const method = (args.find((one) => one.startsWith("--method=")) ?? "--method=GET").slice(9);
+const body = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
+if (method !== "GET") log([method, args[2], body]);
+const answer = answers[method + " " + args[2].replace(/&created=.*/, "")];
+if (answer === undefined) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
+process.stdout.write(answer);
+`,
+    log: "",
+  });
+  chmodSync(join(at, "gh"), 0o755);
+  return at;
+};
+const logged = (at) => readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+const contents = (name, ref) => `GET repos/rgdevment/Tisty/contents/community-plugins/kanban/${name}.json?ref=${ref}`;
+const PULLS = "GET repos/rgdevment/Tisty/pulls";
+const RUNS = "GET repos/o/r/actions/workflows/proposal.yml/runs?per_page=100";
+const RESULT = `GET repos/o/r/contents/${resultAt(PROPOSED)}?ref=results`;
+const opened = {
+  [`${PULLS}?state=open&base=main&per_page=100`]: `7 ${HEAD}\n8 ${COMMIT}\n`,
+  [`${PULLS}/7/files?per_page=100`]: "added community-plugins/kanban/manifest.json\nadded community-plugins/kanban/source.json\n",
+  [`${PULLS}/8/files?per_page=100`]: "modified README.md\n",
+  [contents("manifest", HEAD)]: MANIFEST,
+  [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT }),
+  [RUNS]: "",
+};
+
+test("a proposal is checked once under each set of rules, and again when nothing answered", onUnix, () => {
+  const started = (name, more) => {
+    const at = gh(name, { ...opened, ...more });
+    const said = run("proposals.mjs", [], at);
+    assert.equal(said.status, 0, said.stderr);
+    return logged(at).length;
+  };
+  const last = (verdict, tisty = rules()) => ({ [RESULT]: JSON.stringify({ verdict, tisty, checks: [{ name: "rules", verdict }] }) });
+  const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const tried = (...ones) => ({ [RUNS]: ones.map(([status, hours]) => `${status} ${ago(hours)} kanban ${HEAD} ${rules()}\n`).join("") });
+  assert.equal(started("new", {}), 1);
+  assert.equal(started("passed", last("passed")), 0);
+  assert.equal(started("failed", last("failed")), 0);
+  assert.equal(started("older", last("passed", COMMIT)), 1);
+  assert.equal(started("unfinished", { ...last("unfinished"), ...tried(["completed", 2]) }), 1);
+  assert.equal(started("too-soon", { ...last("unfinished"), ...tried(["completed", 0.5]) }), 0);
+  const refused = { [RESULT]: JSON.stringify({ verdict: "failed", tisty: rules(), checks: [{ name: "source", verdict: "failed" }] }) };
+  assert.equal(started("refused-once", refused), 1);
+  assert.equal(started("running", tried(["in_progress", 2])), 0);
+  assert.equal(started("tired", tried(["completed", 2], ["completed", 4], ["completed", 6])), 0);
+  const at = gh("named", opened);
+  run("proposals.mjs", [], at);
+  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);
+});
+
+test("a version that cannot be one is answered before anything of it is built", onUnix, () => {
+  const refs = "GET repos/o/r/git/matching-refs/tags/kanban-v1.1.0";
+  const said = (name, more, env = {}) => {
+    const at = gh(name, { ...opened, [refs]: "", ...more });
+    const it = run("proposal.mjs", [], at, { ID: "kanban", HEAD, ...env });
+    return it.status === 0 ? readFileSync(join(at, "output"), "utf8") : it.stderr;
+  };
+  const merged = (version) => ({ [contents("manifest", "main")]: JSON.stringify({ id: "kanban", version }) });
+  const lower = said("lower", merged("1.1.0"));
+  assert.match(lower, /verdict=failed\nsaid=its version has to be higher/);
+  assert.match(lower, new RegExp(`manifest=${PROPOSED.manifest}\n`));
+  assert.match(said("again", { [refs]: "refs/tags/kanban-v1.1.0\n" }), /verdict=failed\nsaid=that version was published already/);
+  assert.match(said("branch", {}, { HEAD: "main" }), /is not a whole commit/);
+  assert.match(said("climb", {}, { ID: "../x" }), /is not an id/);
+});
+
+test("the result names what it judged, and a check that never told is not a pass", onUnix, () => {
+  const put = `repos/o/r/contents/${resultAt(PROPOSED)}`;
+  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, VERDICT: "", SAID: "", RUN: "https://run" };
+  const told = (name, more, report, answers = {}) => {
+    const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...answers });
+    const from = join(at, "report.json");
+    if (report) writeFileSync(from, JSON.stringify(report));
+    const said = run("result.mjs", [from], at, { ...env, ...more });
+    assert.equal(said.status, 0, said.stderr);
+    const [, , body] = logged(at).at(-1);
+    return { body, log: logged(at), result: JSON.parse(Buffer.from(body.content, "base64")) };
+  };
+  const report = { class: "risky", print: "p", size: "12", checks: checked(ran()) };
+  const { result, body } = told("told", {}, report, { [RESULT]: JSON.stringify({ sha: "old" }) });
+  assert.equal(body.sha, "old");
+  assert.equal(body.branch, "results");
+  const { v, id, version, manifest, commit, tisty, verdict: came, class: riskiest, print, size, run: at } = result;
+  assert.deepEqual(
+    [v, id, version, manifest, commit, tisty, came, riskiest, print, size, at],
+    [1, "kanban", "1.1.0", PROPOSED.manifest, COMMIT, rules(), "passed", "risky", "p", 12, "https://run"],
+  );
+  assert.equal(told("silent", {}, null).result.verdict, "unfinished");
+  const no = told("refused", { VERDICT: "failed", SAID: "that version was withdrawn" }, null).result;
+  assert.deepEqual([no.verdict, no.class, no.checks[0].said], ["failed", null, "that version was withdrawn"]);
+  const first = told("first", {}, report, {
+    "GET repos/o/r/git/ref/heads/results": undefined,
+    "POST repos/o/r/git/trees": '{"sha":"t"}',
+    "POST repos/o/r/git/commits": '{"sha":"c"}',
+    "POST repos/o/r/git/refs": "{}",
+  });
+  assert.deepEqual(first.log.map(([method]) => method), ["POST", "POST", "POST", "PUT"]);
+  assert.deepEqual(first.log[1][2].parents, []);
 });

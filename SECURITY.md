@@ -27,6 +27,8 @@ You will get an acknowledgement within 48 hours.
   on a branch or a tag of that repository.
 - **The key here can be replaced.** It is certified by a root that is never kept
   on GitHub. Tisty trusts the root.
+- **What a proposal says before it is merged signs nothing.** Its result is only
+  told. The version is built and checked again from what was merged.
 - **No job shares a cache with another**, actions are pinned by commit, and
   images by digest.
 

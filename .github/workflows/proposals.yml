@@ -1,0 +1,30 @@
+name: Watch proposals
+
+# Reads the open pull requests of Tisty through its public API, so neither repository holds a token of the other.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proposals
+
+jobs:
+  watch:
+    if: github.ref == 'refs/heads/main' && vars.TISTY_CHECKING == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write # to start a check for each proposal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/proposals.mjs

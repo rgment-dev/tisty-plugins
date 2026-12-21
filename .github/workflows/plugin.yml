@@ -77,6 +77,9 @@ jobs:
       commit: ${{ inputs.commit }}
       path: ${{ needs.resolve.outputs.path }}
       official: ${{ needs.resolve.outputs.kind == 'official' }}
+      antivirus: ${{ needs.resolve.outputs.kind != 'official' }}
+    secrets:
+      VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
   # A person reads the summary of this run and says yes or no. The environment holds the reviewers, and no secret.
   approve:

@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // What each check came to, in the order it is told. A check that did not run is never told as passed.
@@ -7,27 +9,52 @@ const CHECKS = {
   browser: "Opened in Chromium under Tisty's isolation",
   vulnerabilities: "Known vulnerabilities (OSV-Scanner)",
   code: "Static analysis of its source (CodeQL)",
+  antivirus: "Antivirus (VirusTotal)",
   scorecard: "OpenSSF Scorecard of its repository, which informs and never stops it",
+  socket: "Socket",
 };
-const NO_ACCOUNT = { Socket: "no account yet", VirusTotal: "no account yet" };
-const SAID = { success: "passed", failure: "**failed**" };
-const NOT_RUN = "**not run**";
+const INFORMS = new Set(["scorecard", "socket"]);
+const CAME = { success: "passed", failure: "failed" };
+const SAID = { passed: "passed", failed: "**failed**", unfinished: "**not run**" };
 
-/** From the `needs` of the job that tells it: how each job ended, and what it left. */
-export function report(needs) {
-  // Its job ends well even when the tool did not answer, so only a score says it ran.
+/** From the `needs` of the job that tells it: what each check came to. */
+export function checked(needs) {
   const came = (name) => {
-    if (name !== "scorecard") return SAID[needs[name]?.result] ?? NOT_RUN;
-    const score = needs.scorecard?.outputs?.score;
-    return score ? `${score} of 10` : NOT_RUN;
+    const outputs = needs[name]?.outputs ?? {};
+    if (name === "socket") return { verdict: "unfinished", said: "no account yet" };
+    // These two end well even when the tool did not answer, so only what they left says it ran.
+    if (name === "scorecard") {
+      return outputs.score ? { verdict: "passed", said: `${outputs.score} of 10` } : { verdict: "unfinished" };
+    }
+    if (name === "antivirus") return { verdict: outputs.verdict || "unfinished", said: outputs.said };
+    return { verdict: CAME[needs[name]?.result] ?? "unfinished" };
   };
-  const rows = [
-    ...Object.entries(CHECKS).map(([name, what]) => [what, came(name)]),
-    ...Object.entries(NO_ACCOUNT).map(([name, why]) => [name, `${NOT_RUN}: ${why}`]),
-  ];
+  return Object.entries(CHECKS).map(([name, what]) => {
+    const { verdict, said } = came(name);
+    return { name, verdict, said: said || "", what };
+  });
+}
+
+/** What they come to together: passed only when each one that can stop a plugin ran and passed. */
+export function together(checks) {
+  const held = checks.filter((one) => !INFORMS.has(one.name));
+  if (held.some((one) => one.verdict === "failed")) return "failed";
+  return held.length > 0 && held.every((one) => one.verdict === "passed") ? "passed" : "unfinished";
+}
+
+export function report(needs) {
+  const rows = checked(needs).map(({ name, verdict, said, what }) => {
+    if (name === "scorecard" && verdict === "passed") return [what, said];
+    return [what, said ? `${SAID[verdict]}: ${said}` : SAID[verdict]];
+  });
   return ["| Check | Result |", "| :-- | :-- |", ...rows.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 }
 
+//   report.mjs <out folder>, with NEEDS
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  console.log(report(JSON.parse(process.env.NEEDS)));
+  const needs = JSON.parse(process.env.NEEDS);
+  const { class: riskiest, print, size } = needs.rules?.outputs ?? {};
+  mkdirSync(process.argv[2], { recursive: true });
+  writeFileSync(join(process.argv[2], "report.json"), JSON.stringify({ class: riskiest, print, size, checks: checked(needs) }));
+  console.log(report(needs));
 }
