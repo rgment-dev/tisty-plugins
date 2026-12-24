@@ -75,7 +75,7 @@ Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind:
 **You choose whether there is an `officials`.** With one, a stolen `community` seals
 no plugin of Tisty's own. Without it, leave its name out of the commands below and
 `community` seals them too. Which one it is, the list of keys says and no code does,
-so you can add it later.
+so you can [add it later](#a-key-for-the-officials-later).
 
 You need [minisign](https://jedisct1.github.io/minisign/) 2, and Rust. On your
 own computer, from a clone of this repository and in a folder outside any
@@ -271,6 +271,17 @@ the explorer; what is installed goes on.
 3. Replace the two secrets of `community`, and those of `signing`, and run *Index*.
 4. *Seal again* each plugin, below. Until then the explorer leaves it out, and no
    build of Tisty takes in one of its own.
+
+### A key for the officials, later
+
+From the moment a list names one, no seal `community` left over a plugin of Tisty's
+own holds any more. So do all of it, with no build of Tisty in between:
+
+1. `new-keys <folder> officials`, and with a root's file back in the folder,
+   `list <folder> <keys folder> --officials officials`.
+2. Merge that `list.json` in Tisty, and put the new key and its password in the
+   secrets of `signing`.
+3. *Seal again* each of Tisty's own plugins, below, and approve each one.
 
 ### A key that leaked
 
