@@ -126,7 +126,7 @@ Each step of a workflow is a script, so it also runs outside of one.
   one that comes out other than it was told.
 - Anyone may propose the same bytes from elsewhere, and the result of both has the
   same name. So a proposal refused at its `source` takes no place of one that
-  passed by the same rules.
+  passed by the same rules, unless that version was withdrawn.
 - minisign asks for the password at the terminal, so it is never written anywhere.
   A key with no password closes before reading one.
 - `--revoke community` takes back the key the list in force names, whose file may
@@ -139,6 +139,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 - It names up to ten versions of each plugin, which is all Tisty reads, so that a
   Tisty too old for the newest is offered one it opens. The finished ones go
   first, as Tisty offers a trial one only where none of them opens.
+- It says what Tisty understood of a manifest and not its very words: Tisty takes a
+  space before a range in one and refuses a whole index for it.
 - A version whose seal does not hold is left out, and never the rest: after a leak
   the index goes out before each package is sealed again.
 - An earlier index signed by another key, or dated far ahead, counts for nothing:

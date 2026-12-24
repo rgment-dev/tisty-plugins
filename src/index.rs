@@ -112,8 +112,6 @@ pub fn offered(
 struct Stated {
     id: String,
     version: Version,
-    api: String,
-    tisty: String,
     platforms: Vec<String>,
 }
 
@@ -136,8 +134,8 @@ fn released(
     let release = Release {
         zip: address(repository, &said.id, &version),
         version,
-        api: said.api,
-        tisty: said.tisty,
+        api: manifest.api.to_string(),
+        tisty: manifest.tisty.to_string(),
         platforms: said.platforms,
         permissions: shown(&manifest.permissions),
         sha256: sha256(&one.zip),

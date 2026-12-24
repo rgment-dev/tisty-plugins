@@ -289,6 +289,27 @@ fn a_release_shows_the_permissions_its_manifest_asks_for() {
 }
 
 #[test]
+fn a_space_in_a_manifest_does_not_stop_the_index() {
+    let held = held(&MADE.first);
+    let manifest = String::from_utf8(written("kanban-board", "1.0.0", "MIT", ""))
+        .unwrap()
+        .replace(r#"">=1.60.0""#, r#"" >= 1.60.0""#)
+        .into_bytes();
+    let bytes = zipped(&files(&manifest)).unwrap();
+    let spaced = Case {
+        sha256: sha256(&bytes),
+        manifest,
+        bytes,
+    };
+    let published = [spaced.published(&held, "community")];
+
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let directory = read(&index, &published, &held).unwrap();
+    assert_eq!(directory.entries[0].versions[0].tisty, ">=1.60.0");
+}
+
+#[test]
 fn an_index_naming_a_version_with_no_package_here_is_refused() {
     let held = held(&MADE.first);
     let published = [one("1.0.0"), one("1.1.0")];
