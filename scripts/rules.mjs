@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { asking } from "./asking.mjs";
 
-const [tisty, source, built, out] = process.argv.slice(2, 6).map((one) => resolve(one));
-const official = process.argv.slice(6).filter((one) => one === "--official");
+const [tisty, source, built] = process.argv.slice(2, 5).map((one) => resolve(one));
+const official = process.argv.slice(5).filter((one) => one === "--official");
 const from = (path) => import(pathToFileURL(join(tisty, path)));
 const { atOdds, misplaced, named, unmatched } = await from("templates/plugin/sdk/check.mjs");
 const { amissIn, sourcesOf, unsaid } = await from("templates/plugin/sdk/deps.mjs");
@@ -49,7 +49,6 @@ const codes = Object.keys(told.headers)
   .map((path) => readFileSync(join(built, path), "utf8"));
 step("it asks for what it uses, and uses what it asks for", unmatched(told, named(codes, told.methods)));
 
-writeFileSync(out, judged.stdout);
 console.log("\nWhat it asks for:");
 for (const line of asking(manifest.permissions, told.permissions)) console.log(`   ${line}`);
 if (manifest.linked) console.log(`   files outside Tisty: ${manifest.linked.join(", ")}`);

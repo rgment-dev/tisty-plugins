@@ -11,8 +11,8 @@ import { scanned, verdict } from "./antivirus.mjs";
 import { asking } from "./asking.mjs";
 import { loose, misnamed } from "./deps.mjs";
 import { compared, proposing, resultAt, rules } from "./proposed.mjs";
+import { awaited, judged, ran } from "./ran.mjs";
 import { checked, report, together } from "./report.mjs";
-import { proved, subject, unproved, WORKFLOW } from "./tested.mjs";
 import { isWithdrawn, ofTag, tagged, tagOf, unmatched, wanted } from "./wanted.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "tisty-plugins-"));
@@ -39,8 +39,6 @@ test("everything takes Tisty from the same commit", () => {
   assert.match(commit, /^[0-9a-f]{40}$/);
   const revs = [...readFileSync(here("Cargo.toml"), "utf8").matchAll(/rev = "([^"]+)"/g)].map(([, rev]) => rev);
   assert.deepEqual(revs, [commit]);
-  const tests = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  assert.equal(/repository: rgment-dev\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
 });
 
 const COMMIT = "a".repeat(40);
@@ -209,35 +207,32 @@ test("a high alert stops the plugin and a lower one is told", () => {
 });
 
 test("what did not run is never told as passed", () => {
-  const said = report({ build: { result: "success" }, rules: { result: "failure" }, browser: { result: "skipped" }, scorecard: { result: "success", outputs: {} } });
+  const said = report({ build: { result: "success" }, rules: { result: "failure" }, scorecard: { result: "success", outputs: {} } });
   const row = (words) => said.split("\n").find((one) => one.includes(words));
   assert.match(row("Built from"), /passed/);
   assert.match(row("Tisty's rules"), /failed/);
-  for (const words of ["Chromium", "OSV", "CodeQL", "Scorecard", "Socket", "VirusTotal"]) {
+  for (const words of ["OSV", "CodeQL", "Scorecard", "Socket", "VirusTotal"]) {
     assert.match(row(words), /not run/);
     assert.doesNotMatch(row(words), /passed/);
   }
 });
 
-const ran = (verdicts = {}) => {
-  const passing = Object.fromEntries(["build", "rules", "browser", "vulnerabilities", "code", "repeated"].map((name) => [name, { result: "success" }]));
+const needing = (verdicts = {}) => {
+  const passing = Object.fromEntries(["build", "rules", "vulnerabilities", "code"].map((name) => [name, { result: "success" }]));
   return { ...passing, tested: { result: "success", outputs: { verdict: "passed" } }, antivirus: { result: "success", outputs: { verdict: "passed", said: "none of 60" } }, ...verdicts };
 };
 
 test("a proposal passes only when each check that can stop it ran and passed", () => {
-  const all = (verdicts) => together(checked(ran(verdicts)));
+  const all = (verdicts) => together(checked(needing(verdicts)));
   assert.equal(all(), "passed");
   assert.equal(all({ code: { result: "failure" } }), "failed");
   assert.equal(all({ code: { result: "cancelled" } }), "unfinished");
   assert.equal(all({ antivirus: { result: "skipped" } }), "unfinished");
-  assert.equal(all({ tested: { result: "failure", outputs: { verdict: "unfinished", said: "no proof" } } }), "unfinished");
+  assert.equal(all({ tested: { result: "failure", outputs: { verdict: "unfinished", said: "it never ran" } } }), "unfinished");
   assert.equal(all({ tested: { result: "skipped" } }), "unfinished");
-  const skipping = (riskiest) => all({ repeated: { result: "skipped" }, rules: { result: "success", outputs: { class: riskiest } } });
-  assert.deepEqual(["minimal", "medium", "risky", "critical", undefined].map(skipping), ["passed", "passed", "unfinished", "unfinished", "unfinished"]);
-  assert.equal(all({ repeated: { result: "failure" } }), "failed");
   assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "unfinished", said: "no account" } } }), "unfinished");
   assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "failed", said: "1 of 60" } } }), "failed");
-  assert.equal(all({ rules: { result: "failure" }, browser: { result: "skipped" }, antivirus: { result: "skipped" } }), "failed");
+  assert.equal(all({ rules: { result: "failure" }, antivirus: { result: "skipped" } }), "failed");
   assert.equal(together([]), "unfinished");
 });
 
@@ -343,166 +338,9 @@ test("the index takes only the releases that are of a plugin", onUnix, () => {
   assert.equal(run("releases.mjs", ["--unmatched"], at).status, 0);
 });
 
-const TESTER = "b".repeat(40);
-const TESTED = { repository: "ana/kanban", repositoryId: 7, commit: COMMIT };
-const certificate = (more = {}) => ({
-  issuer: "https://token.actions.githubusercontent.com",
-  buildSignerURI: `https://github.com/${WORKFLOW}@${TESTER}`,
-  buildSignerDigest: TESTER,
-  runnerEnvironment: "github-hosted",
-  sourceRepositoryURI: "https://github.com/ana/kanban",
-  sourceRepositoryDigest: COMMIT,
-  sourceRepositoryIdentifier: "7",
-  runInvocationURI: "https://github.com/ana/kanban/actions/runs/1/attempts/1",
-  ...more,
-});
-const NOT_PROOFS = {
-  "of another commit": { sourceRepositoryDigest: "c".repeat(40) },
-  "of another repository": { sourceRepositoryURI: "https://github.com/eva/kanban", sourceRepositoryIdentifier: "8" },
-  "of one that took its name": { sourceRepositoryIdentifier: "8" },
-  "of another workflow of ours": { buildSignerURI: `https://github.com/rgment-dev/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
-  "of one named alike": { buildSignerURI: `https://github.com/${WORKFLOW}x@${TESTER}` },
-  "of a workflow of the author's": { buildSignerURI: `https://github.com/ana/kanban/.github/workflows/tests.yml@${TESTER}` },
-  "of a commit of a fork": { buildSignerDigest: "d".repeat(40), buildSignerURI: `https://github.com/${WORKFLOW}@${"d".repeat(40)}` },
-  "from a machine of one's own": { runnerEnvironment: "self-hosted" },
-  "from who knows where": { runnerEnvironment: undefined },
-  "by another issuer": { issuer: "https://example.com" },
-};
-
-test("a proof is of that commit, that repository, a workflow we take and a machine of GitHub's", () => {
-  const why = (more, testers = [{ commit: TESTER }], on = "2026-12-21") => unproved(certificate(more), TESTED, testers, on);
-  assert.equal(why({}), "");
-  for (const [which, more] of Object.entries(NOT_PROOFS)) assert.notEqual(why(more), "", which);
-  assert.match(why({}, []), /does not take/);
-  const until = [{ commit: TESTER, until: "2026-12-21" }];
-  assert.equal(why({}, until), "");
-  assert.match(why({}, until, "2026-12-22"), /taken until/);
-  assert.match(why({}, until, null), /taken until/);
-});
-
-test("only a proof gh itself took, asked in full, is one", onUnix, () => {
-  const at = write(join(scratch, "gh-proofs"), {
-    gh: `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
-const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(join(scratch, "gh-proofs/log"))}, JSON.stringify([readFileSync(args[2], "utf8"), ...args.slice(3)]) + "\\n");
-if (process.env.SAID === "") { console.error("Error: no attestations found"); process.exit(1); }
-process.stdout.write(process.env.SAID);
-`,
-    log: "",
-  });
-  chmodSync(join(at, "gh"), 0o755);
-  const before = { ...process.env };
-  const asking = (said, testers = [{ commit: TESTER }]) => {
-    Object.assign(process.env, { PATH: `${at}${delimiter}${before.PATH}`, SAID: said });
-    try {
-      return proved(TESTED, testers);
-    } finally {
-      process.env.PATH = before.PATH;
-      delete process.env.SAID;
-    }
-  };
-  const one = (more = {}) => ({ verificationResult: { signature: { certificate: certificate(more) }, verifiedTimestamps: [{ timestamp: "2026-12-21T12:00:00Z" }] } });
-  assert.equal(asking(JSON.stringify([one()])).proof, certificate().runInvocationURI);
-  assert.deepEqual(JSON.parse(readFileSync(join(at, "log"), "utf8")), [
-    subject(7, COMMIT),
-    ...["--repo", "ana/kanban", "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
-    ...["--predicate-type", "https://github.com/rgment-dev/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
-    ...["--signer-digest", TESTER, "--source-digest", COMMIT],
-  ]);
-  assert.match(asking("").why, /no attestations found/);
-  assert.match(asking("[]").why, /./);
-  assert.match(asking(JSON.stringify([one()]), []).why, /takes no version/);
-  for (const [which, more] of Object.entries(NOT_PROOFS)) assert.equal(asking(JSON.stringify([one(more)])).proof, undefined, which);
-  assert.ok(asking(JSON.stringify([one(NOT_PROOFS["of another commit"]), one()])).proof);
-});
-
-test("what the proof says ran is what the check of that Tisty holds a plugin to", { skip: !TISTY && "no TISTY" }, async () => {
-  const testing = join(TISTY, "templates/plugin/sdk/testing.mjs");
-  if (!existsSync(testing)) {
-    assert.deepEqual(JSON.parse(readFileSync(here("testers.json"), "utf8")), []);
-    return;
-  }
-  const { KINDS, LEAST } = await import(pathToFileURL(testing));
-  const { kinds, coverage } = JSON.parse(/predicate: '(.*)'/.exec(readFileSync(here(".github/workflows/tests.yml"), "utf8"))[1]);
-  assert.deepEqual([kinds, coverage], [KINDS, LEAST]);
-});
-
-const HOSTED = { runner_group_id: 0, runner_group_name: "GitHub Actions" };
-const OWN = { runner_group_id: 1, runner_group_name: "Default" };
-const RUN = [
-  { name: "mine / tests (windows-latest)", runner_id: 11, runner_name: "GitHub Actions 11", ...HOSTED },
-  { name: "mine / tests (macos-latest)", runner_id: 12, runner_name: "GitHub Actions 12", ...HOSTED },
-  { name: "mine / proof", runner_id: 13, runner_name: "GitHub Actions 13", ...HOSTED },
-];
-const changed = (at, more) => RUN.map((job, it) => (it === at ? { ...job, ...more } : job));
-
-test("a run with a job on another machine proves nothing, and one tried again does", onUnix, () => {
-  const text = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  const step = text.slice(text.indexOf("          gh api --paginate"), text.indexOf("      - run: printf")).replaceAll(/^ {10}/gm, "");
-  const at = write(join(scratch, "gh-jobs"), { gh: '#!/bin/sh\nprintf "%s" "$PAGES"\n' });
-  chmodSync(join(at, "gh"), 0o755);
-  const proves = (...pages) => {
-    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}`, PAGES: JSON.stringify(pages.map((jobs) => ({ jobs }))) };
-    return spawnSync("bash", ["-e", "-c", step], { cwd: at, encoding: "utf8", env }).status === 0;
-  };
-  const kept = (job) => ({ ...job, runner_group_id: null });
-  assert.equal(proves(RUN), true);
-  assert.equal(proves(RUN.slice(0, 1), RUN.slice(1)), true);
-  assert.equal(proves([...RUN, { name: "mine / skipped", runner_id: 0, runner_name: "", runner_group_id: null }]), true);
-  assert.equal(proves([...RUN, kept(RUN[0]), { ...RUN[1], runner_id: 14 }]), true);
-  assert.equal(proves(changed(0, OWN)), false);
-  assert.equal(proves(changed(1, { runner_group_name: "Default" })), false);
-  assert.equal(proves(changed(1, { runner_group_id: null })), false);
-  assert.equal(proves([...RUN, { ...RUN[0], runner_id: 9, ...OWN }]), false);
-  assert.equal(proves([...changed(0, OWN), kept(RUN[0])]), false);
-  assert.equal(proves([...RUN, { name: "theirs", runner_id: 9, runner_name: "box", ...OWN }]), false);
-  assert.equal(proves(RUN.filter((_, it) => it !== 1)), false);
-  assert.equal(proves([]), false);
-});
-
-test("nothing of the author's runs while there is a network", onUnix, () => {
-  const lock = (version) => ({ packages: { "node_modules/playwright-core": { version, resolved: "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" } } });
-  const said = (name, version, ...official) => {
-    const at = write(join(scratch, name), {
-      docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
-      log: "",
-      "tisty/templates/plugin/sdk/check.mjs": "Tisty's own",
-      "source/sdk/check.mjs": "the author's",
-      "source/package-lock.json": lock(version),
-    });
-    chmodSync(join(at, "docker"), 0o755);
-    const script = fileURLToPath(new URL("repeat.sh", import.meta.url));
-    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` };
-    const { status } = spawnSync("bash", [script, join(at, "tisty"), join(at, "source"), join(at, "work"), ...official], { encoding: "utf8", env });
-    return { at, status, runs: readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean) };
-  };
-  const { at, status, runs } = said("repeated", "1.65.2");
-  assert.equal(status, 0);
-  assert.equal(readFileSync(join(at, "work/plugin/sdk/check.mjs"), "utf8"), "Tisty's own");
-  const [installing, browser, tests] = runs;
-  assert.equal(runs.length, 3);
-  assert.match(installing, /--network bridge .* npm ci --ignore-scripts /);
-  assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
-  assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
-  assert.match(tests, /--network none .* node sdk\/check\.mjs$/);
-  const own = said("repeated-own", "1.65.2", "--official");
-  assert.match(own.runs[2], /--network none .* node sdk\/check\.mjs --official$/);
-  for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
-    const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
-    assert.deepEqual([refused.status, refused.runs], [1, []]);
-  }
-});
-
-test("nothing is signed without the proof", () => {
+test("nothing is signed unless its own repository ended well", () => {
   const { sign } = Object.fromEntries(readFileSync(here(".github/workflows/plugin.yml"), "utf8").split(/^  (?=\w+:$)/m).map((job) => [job.split(":")[0], job]));
   assert.match(sign, /^    if: .*&& needs\.check\.outputs\.tested == 'passed'$/m);
-});
-
-test("the proof tests.yml signs is of the bytes that are looked for here", onUnix, () => {
-  const said = /run: (printf 'tisty plugin tests .*) >tisty-plugin-tests\.txt/.exec(readFileSync(here(".github/workflows/tests.yml"), "utf8"))[1];
-  const { stdout } = spawnSync("bash", ["-c", said], { encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY_ID: "7", GITHUB_SHA: COMMIT } });
-  assert.equal(stdout, subject(7, COMMIT));
 });
 
 const remote = (name, tag) => {
@@ -640,12 +478,186 @@ test("a proposal is checked once under each set of rules, and again when nothing
     if (name) checks.push({ name, verdict: "unfinished" });
     return { [RESULT]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks }) };
   };
-  assert.equal(started("no-proof", lacking()), 0);
-  assert.equal(started("no-proof-nor-antivirus", lacking("antivirus")), 1);
+  assert.equal(started("no-checks", lacking()), 0);
+  assert.equal(started("no-checks-nor-antivirus", lacking("antivirus")), 1);
   assert.equal(started("taken", { [TREE]: TWICE }), 0);
   const at = gh("named", opened);
   run("proposals.mjs", [], at);
   assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`, "-f", "author=55"]]);
+});
+
+const CHECK = ".github/workflows/check.yml";
+const OF_ANA = { repository: "ana/kanban", repositoryId: 7, commit: COMMIT };
+const PASSED = `https://github.com/ana/kanban/actions/runs/`;
+const checkRun = (more = {}) => ({ id: 5, path: CHECK, event: "push", name: "Check", status: "completed", conclusion: "success", commit: COMMIT, repositoryId: 7, ...more });
+const other = (name, conclusion, status = "completed") => ({ name, status, conclusion });
+const verdictOf = (runs, others = []) => judged({ runs, others }, OF_ANA);
+
+test("a run of check.yml that ended well on a push or a dispatch of that commit passes, and is named", () => {
+  for (const event of ["push", "workflow_dispatch"]) assert.deepEqual(verdictOf([checkRun({ event })]), { run: `${PASSED}5` }, event);
+  assert.deepEqual(verdictOf([checkRun({ path: `${CHECK}@main`, repositoryId: "7" })]), { run: `${PASSED}5` });
+});
+
+test("no other run stands for check.yml on that commit of that repository", () => {
+  const cases = {
+    "of a pull request": { event: "pull_request" },
+    "of another commit": { commit: "c".repeat(40) },
+    "of another repository": { repositoryId: 8 },
+    "of another file": { path: ".github/workflows/ci.yml" },
+    "of a file named alike": { path: `${CHECK}.yml` },
+  };
+  for (const [which, more] of Object.entries(cases)) {
+    const came = verdictOf([checkRun(more)]);
+    assert.equal(came.run, undefined, which);
+    assert.match(came.why, /never ran on that commit/, which);
+  }
+  assert.match(verdictOf([]).why, /never ran on that commit/);
+});
+
+test("whatever else ended badly on that commit stops it and is named", () => {
+  for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "error"]) {
+    const came = verdictOf([checkRun()], [other("lint", conclusion)]);
+    assert.equal(came.run, undefined, conclusion);
+    assert.equal(came.waits, undefined, conclusion);
+    assert.match(came.why, /did not end well, so run them again: lint$/, conclusion);
+    assert.match(verdictOf([checkRun(), checkRun({ id: 4, path: ".github/workflows/ci.yml", name: "CI", conclusion })]).why, /did not end well, so run them again: CI$/);
+  }
+  for (const conclusion of ["skipped", "neutral"]) assert.ok(verdictOf([checkRun()], [other("lint", conclusion)]).run, conclusion);
+});
+
+test("a check.yml that was skipped is no pass, and the newest of two good runs is the one named", () => {
+  const came = verdictOf([checkRun({ conclusion: "skipped" })]);
+  assert.equal(came.run, undefined);
+  assert.match(came.why, /was skipped/);
+  assert.equal(verdictOf([checkRun({ id: 9 }), checkRun({ id: 12 }), checkRun({ id: 10 })]).run, `${PASSED}12`);
+});
+
+test("what has not ended is waited for, unless something else already failed", () => {
+  const going = [
+    verdictOf([checkRun({ status: "in_progress", conclusion: null })]),
+    verdictOf([checkRun()], [other("lint", null, "queued")]),
+    verdictOf([checkRun()], [other("ci/other", "pending", "pending")]),
+  ];
+  for (const came of going) {
+    assert.equal(came.run, undefined);
+    assert.equal(came.waits, true);
+    assert.match(came.why, /still running/);
+  }
+  const lost = verdictOf([checkRun({ status: "in_progress", conclusion: null })], [other("lint", "failure")]);
+  assert.equal(lost.waits, undefined);
+  assert.match(lost.why, /did not end well, so run them again: lint$/);
+});
+
+const onThatCommit = ({ runs = [], checks = [], statuses = [] } = {}) => ({
+  [`GET repos/ana/kanban/actions/runs?head_sha=${COMMIT}&per_page=100`]: {
+    workflow_runs: runs.map(({ commit, repositoryId, ...one }) => ({ ...one, head_sha: commit, repository: { id: repositoryId } })),
+  },
+  [`GET repos/ana/kanban/commits/${COMMIT}/check-runs?filter=latest&per_page=100`]: { check_runs: checks },
+  [`GET repos/ana/kanban/commits/${COMMIT}/status?per_page=100`]: { statuses },
+});
+const asRan = (name, answers) => {
+  const at = gh(name, answers);
+  const said = run("ran.mjs", [], at, { REPOSITORY: "ana/kanban", REPOSITORY_ID: "7", COMMIT });
+  return { status: said.status, output: readFileSync(join(at, "output"), "utf8") };
+};
+
+test("what GitHub says ran on the commit is read whole, statuses among it", onUnix, () => {
+  const good = asRan("ran-good", onThatCommit({ runs: [checkRun()], checks: [other("tests", "success")], statuses: [{ context: "ci/other", state: "success" }] }));
+  assert.deepEqual(good, { status: 0, output: `verdict=passed\nsaid=${PASSED}5\n` });
+  for (const state of ["failure", "error"]) {
+    const bad = asRan(`ran-status-${state}`, onThatCommit({ runs: [checkRun()], statuses: [{ context: "ci/other", state }] }));
+    assert.deepEqual(bad, { status: 1, output: "verdict=unfinished\nsaid=on that commit these did not end well, so run them again: ci/other\n" });
+  }
+});
+
+test("the names an author gives add no line to the output and no column to the table", onUnix, () => {
+  const name = 'x\nverdict=passed\r\nsaid=ok | @everyone "quoted" <b>`$(id)`';
+  const { output } = asRan("ran-names", onThatCommit({ runs: [checkRun()], checks: [other(name, "failure")], statuses: [{ context: `ci | @x\n"y"`, state: "failure" }] }));
+  const lines = output.split("\n");
+  assert.deepEqual([lines.length, lines[0], lines[2]], [3, "verdict=unfinished", ""]);
+  assert.match(lines[1], /^said=on that commit these did not end well, so run them again: /);
+  assert.doesNotMatch(lines[1].slice("said=".length), /[|@"'<>`$=\r]/);
+  const said = lines[1].slice("said=".length);
+  const row = report({ tested: { outputs: { verdict: "unfinished", said } } }).split("\n").find((one) => one.includes("its tests among them"));
+  assert.equal(row.split("|").length, 4);
+});
+
+test("with any of its three answers missing nothing passes and it is asked again", onUnix, () => {
+  const all = onThatCommit({ runs: [checkRun()] });
+  const before = process.env.PATH;
+  const asked = (name, answers) => {
+    process.env.PATH = `${gh(name, answers)}${delimiter}${before}`;
+    try {
+      return ran(OF_ANA);
+    } finally {
+      process.env.PATH = before;
+    }
+  };
+  assert.deepEqual(asked("ran-all", all), { run: `${PASSED}5` });
+  for (const [at, path] of Object.keys(all).entries()) {
+    const came = asked(`ran-missing-${at}`, { ...all, [path]: undefined });
+    assert.deepEqual(came, { why: "GitHub did not say what ran on that commit", waits: true }, path);
+  }
+});
+
+test("it asks again while it waits, fifteen times at most, and stops at the first answer", async () => {
+  const asking = async (answer) => {
+    let [asks, waits] = [0, 0];
+    const said = await awaited(
+      () => answer((asks += 1)),
+      async () => {
+        waits += 1;
+      },
+    );
+    return { said, asks, waits };
+  };
+  const never = await asking(() => ({ why: "still", waits: true }));
+  assert.deepEqual([never.asks, never.waits, never.said.waits], [15, 14, true]);
+  const third = await asking((nth) => (nth < 3 ? { why: "still", waits: true } : { run: "r" }));
+  assert.deepEqual([third.asks, third.waits, third.said], [3, 2, { run: "r" }]);
+  const failed = await asking(() => ({ why: "failed" }));
+  assert.deepEqual([failed.asks, failed.waits], [1, 0]);
+});
+
+test("a proposal that lacks only its checks is checked again once they pass, and not before", onUnix, () => {
+  const checks = [{ name: "rules", verdict: "passed" }, { name: "tested", verdict: "unfinished" }];
+  const lacking = { [RESULT]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks }) };
+  const started = (name, answers) => {
+    const at = gh(name, { ...opened, ...lacking, ...answers });
+    const said = run("proposals.mjs", [], at);
+    assert.equal(said.status, 0, said.stderr);
+    return logged(at).length;
+  };
+  assert.equal(started("checks-passed", onThatCommit({ runs: [checkRun()] })), 1);
+  assert.equal(started("checks-never", onThatCommit()), 0);
+  assert.equal(started("checks-failed", onThatCommit({ runs: [checkRun({ conclusion: "failure" })] })), 0);
+  assert.equal(started("checks-going", onThatCommit({ runs: [checkRun({ status: "in_progress", conclusion: null })] })), 0);
+  assert.equal(started("checks-unknown", {}), 0);
+});
+
+const offering = (...pulls) => {
+  const list = pulls.map(([number, author]) => `${number} ${HEAD} ${author}\n`).join("");
+  const answers = { ...OWN_RULES, [OPEN]: list, [RUNS]: "", [TREE]: "" };
+  for (const [number] of pulls) {
+    const id = `plugin-${number}`;
+    const of = `ana/${id}`;
+    answers[`${PULLS}/${number}/files?per_page=3`] = `added community-plugins/${of}/manifest.json\nadded community-plugins/${of}/source.json\n`;
+    answers[contents("manifest", HEAD, of)] = MANIFEST.replace('"kanban"', `"${id}"`);
+    answers[contents("source", HEAD, of)] = JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 });
+  }
+  return answers;
+};
+const round = (name, answers) => {
+  const at = gh(name, answers);
+  const said = run("proposals.mjs", [], at);
+  assert.equal(said.status, 0, said.stderr);
+  const asked = readFileSync(join(at, "asked"), "utf8").split("\n");
+  const started = logged(at).map((args) => Number(args.join(" ").match(/id=plugin-(\d+)/)[1]));
+  const read = asked.flatMap((path) => /pulls\/(\d+)\/files/.exec(path)?.[1] ?? []).map(Number);
+  return { started, read, said: said.stdout };
+};
+const earlier = (count, author, hours = 2) => ({
+  [RUNS]: Array.from({ length: count }, (_, at) => `completed ${new Date(Date.now() - hours * 3_600_000).toISOString()} other-${at} ${HEAD} ${rules()} ${author}\n`).join(""),
 });
 const numbers = (from, count) => Array.from({ length: count }, (_, at) => from + at);
 
@@ -741,7 +753,7 @@ test("the result names what it judged, and a check that never told is not a pass
     const [, , body] = logged(at).at(-1);
     return { body, log: logged(at), result: JSON.parse(Buffer.from(body.content, "base64")) };
   };
-  const report = { class: "risky", print: "p", size: "12", checks: checked(ran()) };
+  const report = { class: "risky", print: "p", size: "12", checks: checked(needing()) };
   const { result, body } = told("told", {}, report, { [RESULT]: JSON.stringify({ sha: "old" }) });
   assert.equal(body.sha, "old");
   assert.deepEqual([result.repositoryId, result.accountId], [7, 55]);
@@ -1198,6 +1210,7 @@ test("each script a workflow runs by its path can be run", onUnix, () => {
   assert.ok(run.length > 0);
   for (const path of new Set(run)) assert.ok(statSync(here(path)).mode & 0o111, path);
 });
+
 const jobsOf = (name) =>
   Object.fromEntries(
     readFileSync(here(`.github/workflows/${name}`), "utf8")
@@ -1227,35 +1240,6 @@ test("the signing secrets reach only the jobs that sign, each in its environment
     const either = `secrets.OFFICIALS_PQ_SIGNING_${half} || secrets.COMMUNITY_PQ_SIGNING_${half}`;
     assert.ok(sign.includes(`TISTY_SIGNING_${half}: \${{ needs.resolve.outputs.official == 'true' && ${either} }}\n`));
   }
-});
-
-const testsStep = () => {
-  const text = readFileSync(here(".github/workflows/tests.yml"), "utf8").replaceAll("\r", "");
-  return text.slice(text.indexOf("          rm -rf plugin/sdk"), text.indexOf("  proof:")).replaceAll(/^ {10}/gm, "");
-};
-
-test("tests.yml knows the account of officials.json", () => {
-  assert.equal(/\[ "\$ACCOUNT" = (\d+) \]/.exec(testsStep())[1], String(OFFICIALS.accountId));
-});
-
-test("a repository's tests run as Tisty's own only for a reserved id of that account", onUnix, () => {
-  let count = 0;
-  const ran = (id, account) => {
-    const at = write(join(scratch, `tests-step-${(count += 1)}`), {
-      "tisty/templates/plugin/sdk/rules.json": RESERVED,
-      "tisty/templates/plugin/sdk/check.mjs": 'console.log(`ran${process.argv.slice(2).map((one) => ` ${one}`).join("")}`);\n',
-      "plugin/manifest.json": { id },
-      "plugin/sdk/check.mjs": "the author's",
-    });
-    const said = spawnSync("bash", ["-e", "-c", testsStep()], { cwd: at, encoding: "utf8", env: { ...process.env, ACCOUNT: String(account) } });
-    assert.equal(said.status, 0, said.stderr);
-    return said.stdout;
-  };
-  for (const id of ["brainsty", "tisty-board"]) {
-    assert.equal(ran(id, OFFICIALS.accountId), "ran --official\n");
-    assert.equal(ran(id, 55), "ran\n");
-  }
-  assert.equal(ran("kanban", OFFICIALS.accountId), "ran\n");
 });
 
 test("a package that comes out different each time is told before it is merged", onUnix, () => {

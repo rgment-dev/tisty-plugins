@@ -20,9 +20,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `alike.sh <package.tar> <package.tar>` | Tells whether two builds left the same package |
 | `deps.mjs` | Reads what an install brings, before and after it |
 | `judge.sh <tisty> <source> <package.tar> <out> [--official]` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
-| `browser.mjs <tisty> <package> <told.json>` | Opens each page in Chromium under Tisty's isolation |
-| `tested.mjs` | Looks for the proof of its tests. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
-| `repeat.sh <tisty> <source> <work> [--official]` | Runs its tests here, in a container |
+| `vulnerabilities.sh <package-lock.json>` | Has OSV-Scanner read it |
+| `ran.mjs` | Asks GitHub what ran on its commit in its own repository, and how it ended. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
@@ -69,8 +68,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 - Which ids are Tisty's says Tisty, at the commit in `tisty.commit`. Both the scripts
   and the signer look, each on its own: if they did not agree, nothing is signed.
-- Whose they are says `officials.json`, by a number. `tests.yml` has it too, because
-  who calls it gets no other file of this repository, and a test holds both.
+- Whose they are says `officials.json`, by a number.
 - They are approved in the run that signs them. GitHub lets the job start with a yes,
   and the job then reads who gave it: an environment that lost its reviewer, or that
   GitHub made by itself, would let it start with none.
@@ -89,13 +87,12 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 ### Building
 
-- Only two jobs run the author's code: `build` and `repeated`. Neither has a
-  secret, and nothing either says is trusted: the next job reads what `build`
-  left, as data, and nobody reads what `repeated` leaves.
+- Only one job runs the author's code: `build`. It has no secret, and runs it in a
+  container, through `contained.sh`. Nothing it says is trusted: the next job reads
+  what it left, as data.
 - Installing is the only step with a network, and it runs none of the scripts it
-  brings. `repeat.sh` also downloads a browser then, with a playwright-core of its
-  own and not with the one the author installs, whose program could be anything. What is installed is read
-  before any of the author's code runs, while it is still what npm sent.
+  brings. What is installed is read before any of the author's code runs, while it is
+  still what npm sent.
 - npm installs from a shrinkwrap before the lockfile, and what is read is the
   lockfile, so a shrinkwrap is refused. A library inside another package comes
   under that one's hash.
@@ -110,8 +107,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 ### Checking
 
-- What did not run is never told as passed. The antivirus, the proof and the
-  Scorecard can end well with no answer, so only what they leave counts.
+- What did not run is never told as passed. The antivirus, the checks of the
+  author and the Scorecard can end well with no answer, so only what they leave counts.
 - An answer from a handful of VirusTotal's engines says too little, and one engine
   that finds something is enough to stop. The free key answers four times a minute
   for every run at once.
@@ -127,25 +124,23 @@ Each step of a workflow is a script, so it also runs outside of one.
 - A refusal of a proposal at its `source` may rest on something outside the pull
   request, such as a commit not pushed yet, so it is looked at again.
 
-### The proof of the tests
+### The checks of the author
 
-- A certificate tells only of the machine that signed, and a runner of one's own
-  may be called `windows-latest`. So the job that signs asks GitHub on which
-  machine each job of that run was, earlier attempts included. Its documentation
-  does not say what group 0 is, and it is what each standard machine of GitHub's
-  has. A job kept when others are tried again comes back with no group, so it is
-  told by the machine it had before.
-- Once a proposal lacks only its proof, it is not checked again until there is one.
-- A commit of a fork of this repository answers under this repository's name too.
-  So the name of the workflow says nothing without a commit from `testers.json`.
-- `tests.yml` names the commit of Tisty by itself, because who calls it gets no
-  other file of this repository. A test holds it to `tisty.commit`.
-- While the pinned Tisty does not measure tests, `testers.json` has to be empty,
-  and a test holds that too.
+- They are asked of GitHub's public API. What does not answer, or is still running, is
+  asked again for a quarter of an hour, and is never taken as passed.
+- A run of a pull request carries the commit of its branch and tries its merge, so only
+  one of a push or by hand says something of the commit.
+- A workflow shows the jobs that wait for others only once they start. So its runs are
+  looked at too, and not its checks alone.
+- An app with nothing to say leaves a suite waiting for ever, with no check in it. So
+  the suites are not looked at.
+- The names of the checks are the author's words, and go to a table and to what a step
+  leaves, so nothing but letters, digits and a few signs is kept of them.
+- Once a proposal lacks only this, it is not checked again until they ended well.
+- The trial has no repository of an author, so it asks for none, and nothing
+  without them is signed.
 - The trial also reads every workflow with zizmor, and stops at anything from
   medium up.
-- The trial has no repository of an author, so it looks for no proof, and nothing
-  without one is signed.
 
 ### Signing
 

@@ -11,6 +11,6 @@ if [ -n "$(find "$unpacked" ! -type d ! -type f -print -quit)" ]; then
   echo "the build left something that is neither a file nor a folder" >&2
   exit 1
 fi
-node "$here/rules.mjs" "$tisty" "$source" "$unpacked/package" "$out/told.json" $official
+node "$here/rules.mjs" "$tisty" "$source" "$unpacked/package" $official
 cargo run -q --locked --manifest-path "$here/../Cargo.toml" -- pack "$unpacked/package" "$out/package.zip" >"$out/facts.json"
 cat "$out/facts.json"

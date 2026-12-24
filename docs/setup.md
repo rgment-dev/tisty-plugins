@@ -178,19 +178,14 @@ sends the finished package reads it, and that job runs nothing of the plugin's.
 [socket.dev](https://socket.dev) has one API token, which is enough, and there is
 nothing to do with it until a check here uses it.
 
-## 7. The tests plugins bring
-
-Nothing is published until `testers.json` names a commit of `tests.yml`: follow
-[The first time](#the-tests-plugins-call), below.
-
-## 8. Checking proposals
+## 7. Checking proposals
 
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_CHECKING` with the value `on`. From then on each pull request of Tisty
 that proposes a plugin is checked, and its result goes to the branch `results`,
 which the first one makes. Nothing is signed or published by it.
 
-## 9. Rehearsing a withdrawal
+## 8. Rehearsing a withdrawal
 
 Withdrawing rests on GitHub turning a published release back into a draft and no
 longer serving its files. Its documentation does not say so in full, so see it
@@ -205,19 +200,9 @@ curl -sIL https://github.com/rgment-dev/tisty-plugins/releases/download/rehearsa
 The last line has to end in 404. If it does not, do not go on: a withdrawn
 package could still be downloaded. Delete the draft when you are done.
 
-## 10. Turning it on
+## 9. Turning it on
 
-First, `testers.json` has to name the commit of `main` that last changed `tests.yml`,
-once it is merged, since with none no plugin is published:
-
-```sh
-gh api 'repos/rgment-dev/tisty-plugins/commits?sha=main&path=.github/workflows/tests.yml&per_page=1' --jq '.[0].sha'
-```
-
-It goes in as `[{ "commit": "<those 40 characters>" }]`, and *The first time* in
-[the tests plugins call](#the-tests-plugins-call) says how to see that it holds.
-
-Then, in *Settings › Secrets and variables › Actions › Variables*, a repository variable
+In *Settings › Secrets and variables › Actions › Variables*, a repository variable
 `TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
 signing, the publishing and the index, so it is the switch to pull if the key or
 this repository looks wrong. **It stops withdrawals too:** if what is wrong is a
@@ -237,44 +222,12 @@ cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tist
   manifest out of Tisty. The index runs by itself, and ends in red if it was
   asked to withdraw something that was never published.
 - **Move one of Tisty's own plugins to another account:** put its number in
-  `officials.json` and in `.github/workflows/tests.yml`.
-- **Take newer rules from Tisty:** put the commit in `tisty.commit`, in
-  `Cargo.toml` and in `.github/workflows/tests.yml`, run
-  `cargo update -p tisty-plugin`, and let the trial pass. Then
-  [take the new tests](#the-tests-plugins-call).
+  `officials.json`.
+- **Take newer rules from Tisty:** put the commit in `tisty.commit` and in
+  `Cargo.toml`, run `cargo update -p tisty-plugin`, and let the trial pass.
 - **If plugins stop coming:** GitHub turns a scheduled workflow off after 60 days
   with no activity in a public repository. *Actions › Watch Tisty › Enable*,
   and the same for *Watch proposals* and *Index*.
-
-### The tests plugins call
-
-A plugin's repository calls `tests.yml` pinned to a commit of this one, and only
-the commits in `testers.json` are taken. With none, no plugin is published.
-
-1. Merge the change of `tests.yml` in `main`, and take that commit's 40 characters.
-2. Add it to `testers.json`, and give the one before a last day, some months away.
-   A proof signed up to that day goes on being taken:
-
-   ```json
-   [
-     { "commit": "<the new one>" },
-     { "commit": "<the one before>", "until": "2027-06-30" }
-   ]
-   ```
-
-3. Put the new commit in the template of Tisty, for the next author to start from.
-
-To stop taking one at once, take its line out. A version already published stays,
-and is not sealed again until its author runs the new tests on that commit.
-
-**The first time**, before `TISTY_PUBLISHING` is on, call it from a public
-repository of your own. Register there a runner of your own with the label
-`windows-latest`, and see that a run that lands on it proves nothing. Take it out,
-run it again, and see that this ends well:
-
-```sh
-REPOSITORY=<owner>/<name> REPOSITORY_ID=<its number> COMMIT=<the commit> node scripts/tested.mjs
-```
 
 ### The keys run out
 

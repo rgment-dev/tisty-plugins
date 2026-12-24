@@ -4,10 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const CHECKS = {
   build: "Built from its commit, with no network after installing",
-  tested: "Its unit, integration and e2e tests, on Windows and macOS, proved by its own repository",
-  repeated: "The same tests, run here for a risky or critical permission",
+  tested: "The checks of its own repository on that commit, its tests among them",
   rules: "Tisty's rules: structure, manifest, permissions, licenses and size",
-  browser: "Opened in Chromium under Tisty's isolation",
   vulnerabilities: "Known vulnerabilities (OSV-Scanner)",
   code: "Static analysis of its source (CodeQL)",
   antivirus: "Antivirus (VirusTotal)",
@@ -26,9 +24,6 @@ export function checked(needs) {
       return outputs.score ? { verdict: "passed", said: `${outputs.score} of 10` } : { verdict: "unfinished" };
     }
     if (name === "antivirus" || name === "tested") return { verdict: outputs.verdict || "unfinished", said: outputs.said };
-    if (name === "repeated" && needs[name]?.result === "skipped" && ["minimal", "medium"].includes(needs.rules?.outputs?.class)) {
-      return { verdict: "passed", said: "not asked of its permissions" };
-    }
     return { verdict: CAME[needs[name]?.result] ?? "unfinished" };
   };
   return Object.entries(CHECKS).map(([name, what]) => {

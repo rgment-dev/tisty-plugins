@@ -18,12 +18,10 @@ You will get an acknowledgement within 48 hours.
 
 - **The code of others never meets the key.** It runs in one job, in a
   container with no network, no privileges and nothing of the machine in sight.
-  That job has no secret and a token that only reads, and the one that repeats the
-  tests of a risky plugin is the same. The job that signs builds only this
-  repository's signer and reads the package as data.
-- **A green check is not taken at its word.** Nothing is signed without a proof,
-  signed by GitHub, that a workflow of this repository, at a commit it takes, ran
-  the tests on that very commit of that very repository, on machines of GitHub's.
+  That job has no secret and a token that only reads. The job that signs builds only
+  this repository's signer and reads the package as data.
+- **Nothing is signed unless its own repository ended well.** GitHub is asked what ran
+  on that very commit, and an answer that does not come is not a yes.
 - **What was checked is what is signed.** The fingerprint comes from a job that
   ran nothing of the plugin's, and each later job holds the package to it.
 - **A run cannot choose its source.** Starting one only names a plugin. Its
@@ -60,8 +58,8 @@ You will get an acknowledgement within 48 hours.
 - **A plugin that hides well.** The checks find known problems. What limits a
   plugin on a person's computer is Tisty: its isolation, and the permissions
   that person gave.
-- **An author who fakes their own tests.** Their code runs beside what measures
-  it. The proof says which workflow ran and where, not that the tests are honest.
+- **An author who fakes their own tests.** They run in their repository, by a
+  workflow they can change. That they ended well is taken on trust.
 - **A dependency of the signer, or an action it is built with.** They are pinned
   and few, and they are trusted.
 - **Someone who can push here.** They could change what gets signed. Only the

@@ -3,7 +3,6 @@ import { OFFICIALS } from "./officials.mjs";
 import { open, proposed, rules, told, warned } from "./proposed.mjs";
 import { ran } from "./ran.mjs";
 import { holding } from "./report.mjs";
-import { proved, testers } from "./tested.mjs";
 import { asked, elsewhere, standing } from "./wanted.mjs";
 
 const AT_ONCE = 5;
@@ -37,7 +36,7 @@ for (const [, , title] of runs) {
 const served = new Set();
 const enough = (author) => author !== trusted && (served.has(author) || (begun.get(author) ?? 0) >= A_DAY);
 
-const lacksOnlyItsProof = (last) => {
+const lacksOnlyItsChecks = (last) => {
   if (last?.tisty !== today) return false;
   const left = holding(last.checks).filter((one) => one.verdict !== "passed");
   return left.length === 1 && left[0].name === "tested";
@@ -51,7 +50,7 @@ for (const { number, head, author, account, id } of found) {
   try {
     const one = proposed({ account, id }, head);
     const last = told(one);
-    if (settled(last) || (lacksOnlyItsProof(last) && !proved(one, testers()).proof)) continue;
+    if (settled(last) || (lacksOnlyItsChecks(last) && !ran(one).run)) continue;
   } catch (error) {
     warned(number, error);
     continue;
