@@ -1160,11 +1160,25 @@ test("a release is made at the commit of the run, and only after its record is k
   for (const name of ["plugin.yml", "index.yml"]) {
     const made = [...workflow(name).replaceAll("\\\n", " ").matchAll(/gh release create .*$/gm)].map(([line]) => line);
     assert.ok(made.length > 0, name);
-    for (const line of made) assert.match(line, /--target "\$GITHUB_SHA"/, name);
+    for (const line of made) assert.match(line, /--target "\$target"/, name);
+    assert.match(workflow(name), /^ +target=\$\(node scripts\/target\.mjs\)$/m, name);
   }
   const { publish } = jobsOf("plugin.yml");
   const kept = publish.indexOf("node scripts/record.mjs keep signed/*.signed-*.json");
   assert.ok(kept > 0 && kept < publish.indexOf("gh release"));
+});
+
+test("a release is made at the commit of the run while main has the same workflows, and at main otherwise", onUnix, () => {
+  const path = `repos/o/r/compare/${COMMIT}...main`;
+  const target = (name, files) => {
+    const said = run("target.mjs", [], answering(name, { [path]: files }), { GITHUB_SHA: COMMIT });
+    assert.equal(said.status, 0, said.stderr);
+    return said.stdout.trim();
+  };
+  assert.equal(target("target-same", []), COMMIT);
+  assert.equal(target("target-other", ["README.md", "scripts/a.mjs"]), COMMIT);
+  assert.equal(target("target-workflow", ["README.md", ".github/workflows/check.yml"]), "main");
+  assert.equal(target("target-many", Array.from({ length: 300 }, (_, at) => `${at}.md`)), "main");
 });
 
 const dockering = (name, script) => {

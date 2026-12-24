@@ -90,7 +90,8 @@ jobs:
       - if: needs.sign.outputs.signed
         run: |
           issued=$(jq -r '.directory.body | fromjson | .said.issued' directory/directory.json)
-          gh release create "directory-$issued" directory/directory.json --target "$GITHUB_SHA" --title "Index $issued" --latest \
+          target=$(node scripts/target.mjs)
+          gh release create "directory-$issued" directory/directory.json --target "$target" --title "Index $issued" --latest \
             --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
       - run: |
           node scripts/releases.mjs --withdrawn >withdrawn.tags

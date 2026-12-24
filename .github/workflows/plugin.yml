@@ -209,5 +209,6 @@ jobs:
             echo "The checks look for known problems and can miss others. They are no endorsement: its author answers for it."
           } >notes.md
           gh release create "$ID-v$VERSION" "$package" "$package.seal.json" signed/*.signed-*.json \
-            --target "$GITHUB_SHA" --title "$ID $VERSION" --notes-file notes.md --latest=false
+            --target "$target" --title "$ID $VERSION" --notes-file notes.md --latest=false
       - run: gh workflow run index.yml
+          target=$(node scripts/target.mjs)

@@ -28,6 +28,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `held.mjs` | Tells whether its rules hold `main`. The index is signed only then |
 | `approved.mjs <manifest.json> <approval.json>` | Holds a merged version to how it was merged, and leaves who approved it |
 | `record.mjs write \| keep` | Writes what was signed, by which rules and by whom, and keeps it on the branch `results` |
+| `target.mjs` | Tells which commit a release is made at. Takes `GITHUB_SHA` |
 | `releases.mjs [--withdrawn \| --unmatched]` | The releases that are of a plugin; those withdrawn; or whether `withdrawn.json` names one never published |
 | `trial.sh <tisty> <package.zip> <sha256>` | Seals a package with keys made and thrown away, and reads the index back |
 | `broken.sh <tisty> <work>` | Holds that broken copies of the template are stopped, each for its own reason |
@@ -189,3 +190,6 @@ Each step of a workflow is a script, so it also runs outside of one.
   and told, and never the rest: the withdrawals go out with that same index.
 - A withdrawn release is hidden only once the index stopped naming it.
 - It is read back as the app reads it before it is published.
+- GitHub does not let a job make a release at a commit whose workflows are not those
+  of `main`, and a run may have waited while they changed. Then it is made at `main`,
+  and the record of the signature says which commit signed it.
