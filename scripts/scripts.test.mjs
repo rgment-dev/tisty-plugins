@@ -1144,6 +1144,17 @@ test("the code is read whole, with nothing kept", () => {
   assert.match(code, /^ {10}upload: never$/m);
 });
 
+test("a release is made at the commit of the run, and only after its record is kept", () => {
+  for (const name of ["plugin.yml", "index.yml"]) {
+    const made = [...workflow(name).replaceAll("\\\n", " ").matchAll(/gh release create .*$/gm)].map(([line]) => line);
+    assert.ok(made.length > 0, name);
+    for (const line of made) assert.match(line, /--target "\$GITHUB_SHA"/, name);
+  }
+  const { publish } = jobsOf("plugin.yml");
+  const kept = publish.indexOf("node scripts/record.mjs keep signed/*.signed-*.json");
+  assert.ok(kept > 0 && kept < publish.indexOf("gh release"));
+});
+
 const dockering = (name, script) => {
   const at = write(join(scratch, name), { docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n${script}\n`, log: "" });
   chmodSync(join(at, "docker"), 0o755);
