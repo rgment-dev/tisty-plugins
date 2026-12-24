@@ -113,7 +113,9 @@ Each step of a workflow is a script, so it also runs outside of one.
   for every run at once.
 - An `osv-scanner.toml` beside the lockfile can silence the scanner, and that
   folder is the author's. So the scanner is given an empty one of ours.
-- CodeQL stops a plugin from CVSS 7, which is where it says high.
+- CodeQL stops a plugin from CVSS 7, which is where it says high. In a pull request it
+  would tell only of the lines it changes, so that is turned off: the trial has to see
+  what a plugin would.
 - A refusal of a proposal at its `source` may rest on something outside the pull
   request, such as a commit not pushed yet, so it is looked at again.
 

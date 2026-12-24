@@ -252,6 +252,8 @@ jobs:
   code:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -268,9 +270,11 @@ jobs:
           build-mode: none
           source-root: plugin/${{ inputs.path }}
           queries: security-extended
+          trap-caching: false
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           upload: never
+          upload-database: false
           output: alerts
       - run: node scripts/alerts.mjs alerts
 

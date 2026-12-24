@@ -940,6 +940,14 @@ test("only actions of GitHub are used, and every image is held to its digest", (
   for (const name of images) assert.match(readFileSync(here(name), "utf8").trim(), /^\S+@sha256:[0-9a-f]{64}$/, name);
 });
 
+test("the code is read whole, with nothing kept", () => {
+  const { code } = jobsOf("check.yml");
+  assert.match(code, /^ {6}CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"$/m);
+  assert.match(code, /^ {10}trap-caching: false$/m);
+  assert.match(code, /^ {10}upload-database: false$/m);
+  assert.match(code, /^ {10}upload: never$/m);
+});
+
 const dockering = (name, script) => {
   const at = write(join(scratch, name), { docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n${script}\n`, log: "" });
   chmodSync(join(at, "docker"), 0o755);
