@@ -97,6 +97,8 @@ Each step of a workflow is a script, so it also runs outside of one.
   under that one's hash.
 - The author can write anything in a lockfile. So licenses and what production
   needs come from what was installed, finding each package as Node would.
+- The build could leave a package as large as the disk, so it is cut off at 150 MB,
+  well past what Tisty takes once unpacked.
 - The package is taken as the build left it, links included, and whoever reads it
   refuses a link.
 - A proposal is built twice: what does not come out the same cannot be built

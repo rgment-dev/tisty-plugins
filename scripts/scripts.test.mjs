@@ -957,6 +957,27 @@ test("a lockfile that brings nothing passes, and whatever else the scanner says 
   assert.deepEqual([0, 1, 127, 128].map(came), [0, 1, 127, 0]);
 });
 
+test("a package of more than 150 MB is not kept", onUnix, () => {
+  const built = (size) => {
+    const name = `building-${size}`;
+    const at = dockering(name, `case "$*" in *"npm run build") mkdir -p "${join(scratch, name, "work/plugin/package")}" && truncate -s ${size} "${join(scratch, name, "work/plugin/package/big")}";; esac`);
+    write(at, {
+      "work/plugin/package.json": { scripts: {} },
+      "work/plugin/package-lock.json": { lockfileVersion: 3, packages: { "": {} } },
+      "tisty/templates/plugin/sdk/deps.mjs": "export const LICENCES = new Set();\n",
+    });
+    const said = sh("build.sh", [join(at, "tisty"), join(at, "work"), join(at, "package.tar")], at);
+    rmSync(join(at, "work/plugin/package"), { recursive: true, force: true });
+    rmSync(join(at, "package.tar"), { force: true });
+    return said;
+  };
+  const small = built("1M");
+  assert.equal(small.status, 0, small.stderr);
+  const large = built("151M");
+  assert.equal(large.status, 1);
+  assert.match(large.stderr, /package\/ was not kept: unpacked it may weigh 150 MB at most/);
+});
+
 test("each script a workflow runs by its path can be run", onUnix, () => {
   const run = readdirSync(here(".github/workflows")).flatMap((name) => [...workflow(name).matchAll(/(?<![\w/.])scripts\/[\w-]+\.sh/g)].map(([path]) => path));
   assert.ok(run.length > 0);
