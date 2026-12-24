@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { RESULTS, resultAt, rules, told } from "./proposed.mjs";
 import { together } from "./report.mjs";
+import { isWithdrawn, withdrawals } from "./wanted.mjs";
 
 const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, GITHUB_REPOSITORY } = process.env;
 const TIMES = 5;
@@ -44,7 +45,7 @@ function begun() {
 }
 
 const last = VERDICT ? told(result) : null;
-if (last?.verdict === "passed" && last.tisty === result.tisty) {
+if (last?.verdict === "passed" && last.tisty === result.tisty && !isWithdrawn(result, withdrawals())) {
   console.log(`it passed by the same rules, and that stands: ${SAID}`);
   process.exit(0);
 }

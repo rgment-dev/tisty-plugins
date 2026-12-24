@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -670,6 +670,12 @@ test("the result names what it judged, and a check that never told is not a pass
   assert.match(stood.stdout, /it passed by the same rules, and that stands/);
   assert.deepEqual(logged(kept), []);
   assert.equal(told("outdated", late, null, before(COMMIT)).result.verdict, "failed");
+  const copy = write(join(scratch, "copied"), { "withdrawn.json": [{ id: "kanban", versions: ["*"] }], "tisty.commit": rules() });
+  cpSync(here("scripts"), join(copy, "scripts"), { recursive: true });
+  const gone = gh("withdrawn-later", { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...before(rules()) });
+  const replaced = run(pathToFileURL(join(copy, "scripts/result.mjs")), [join(gone, "none.json")], gone, { ...env, ...late });
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.equal(logged(gone).length, 1);
   const no = told("refused", { VERDICT: "failed", SAID: "that version was withdrawn" }, null).result;
   assert.deepEqual([no.verdict, no.class, no.checks[0].said], ["failed", null, "that version was withdrawn"]);
   const first = told("first", {}, report, {
