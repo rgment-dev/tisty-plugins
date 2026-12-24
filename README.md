@@ -113,16 +113,16 @@ Tisty endorses a plugin: its author answers for it.
 ### Reading the result of a proposal
 
 It is a file on the branch `results`, named by the plugin, the SHA-256 of its
-`manifest.json` byte by byte, and the commit in its `source.json`:
+`manifest.json` byte by byte, and the three values of its `source.json`:
 
 ```text
-https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>-<commit>.json
+https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>-<commit>-<repositoryId>-<accountId>.json
 ```
 
 | Field | What it says |
 | :-- | :-- |
 | `v` | 1 |
-| `id`, `version`, `manifest`, `commit` | What was judged |
+| `id`, `version`, `manifest`, `commit`, `repositoryId`, `accountId` | What was judged |
 | `tisty` | The commit of Tisty whose rules judged it |
 | `verdict` | `passed`, `failed`, or `unfinished` when a check that can stop it did not answer |
 | `class` | Its riskiest permission: `minimal`, `medium`, `risky` or `critical`. `null` if the rules did not pass |

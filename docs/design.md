@@ -11,7 +11,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | :-- | :-- |
 | `proposals.mjs` | Starts a check for each open pull request of Tisty that proposes a plugin and has no answer under today's rules |
 | `proposal.mjs` | Reads what a pull request proposes, and whether it can be a version at all. Takes `ACCOUNT`, `ID` and `HEAD` |
-| `result.mjs <report.json>` | Tells what a proposal came to, on the branch `results` |
+| `result.mjs <report.json>` | Tells what a proposal came to, on the branch `results`, which `kept.mjs` writes |
 | `watch.mjs <tisty>` | Starts a run for each version `main` of Tisty names that has none |
 | `resolve.mjs <tisty>` | Finds where the version of a run comes from. Takes `ID`, `VERSION`, `COMMIT` and `AGAIN` |
 | `same.sh <manifest.json> <sha256>` | Holds the author's manifest to the one proposed |
@@ -148,9 +148,10 @@ Each step of a workflow is a script, so it also runs outside of one.
   same bytes: sorted, with no date.
 - A result on the branch `results` never lets a version through. It can only stop
   one that comes out other than it was told.
-- Anyone may propose the same bytes from elsewhere, and the result of both has the
-  same name. So a proposal refused at its `source` takes no place of one that
-  passed by the same rules, unless that version was withdrawn.
+- A result is of one manifest, commit, repository and account, and says all four in its
+  name. Another pull request may still propose the very same, so a proposal refused at
+  its `source` takes no place of one that passed by the same rules, unless that version
+  was withdrawn.
 - minisign asks for the password at the terminal, so it is never written anywhere.
   A key with no password closes before reading one.
 - `--revoke community` and `--revoke officials` take back the key the list in force

@@ -562,7 +562,7 @@ test("the author's manifest has to be the one proposed, byte by byte", onUnix, (
 
 const HEAD = "b".repeat(40);
 const MANIFEST = JSON.stringify({ id: "kanban", version: "1.1.0", repository: "https://github.com/ana/kanban" });
-const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT };
+const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT, repositoryId: 7, accountId: 55 };
 
 const gh = (name, answers) => {
   const at = write(join(scratch, name), {
@@ -688,7 +688,7 @@ test("a version that cannot be one is answered before anything of it is built", 
 
 test("the result names what it judged, and a check that never told is not a pass", onUnix, () => {
   const put = `repos/o/r/contents/${resultAt(PROPOSED)}`;
-  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, OWNER: "same", VERDICT: "", SAID: "", RUN: "https://run" };
+  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, REPOSITORY_ID: "7", ACCOUNT_ID: "55", OWNER: "same", VERDICT: "", SAID: "", RUN: "https://run" };
   const told = (name, more, report, answers = {}) => {
     const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...answers });
     const from = join(at, "report.json");
@@ -701,6 +701,8 @@ test("the result names what it judged, and a check that never told is not a pass
   const report = { class: "risky", print: "p", size: "12", checks: checked(ran()) };
   const { result, body } = told("told", {}, report, { [RESULT]: JSON.stringify({ sha: "old" }) });
   assert.equal(body.sha, "old");
+  assert.deepEqual([result.repositoryId, result.accountId], [7, 55]);
+  assert.match(resultAt(result), /^kanban\/[0-9a-f]{64}-a{40}-7-55\.json$/);
   assert.equal(body.branch, "results");
   const { v, id, version, manifest, commit, tisty, verdict: came, class: riskiest, print, size, run: at } = result;
   assert.deepEqual(
@@ -751,14 +753,16 @@ const signing = (name, { id = "kanban", accountId = 55, author = accountId } = {
   const of = `ana/${id}`;
   const text = JSON.stringify({ id, version: "1.1.0", repository: "https://github.com/ana/kanban" });
   const hash = createHash("sha256").update(text).digest("hex");
-  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit })}?ref=results`;
+  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit, repositoryId: 7, accountId })}?ref=results`;
+  const passed = (more) => JSON.stringify({ verdict: "passed", print: "p", repositoryId: 7, accountId, ...more });
   const manifest = join(write(join(scratch, name), { "manifest.json": text }), "manifest.json");
   const source = (repositoryId, account = accountId, at = commit) => JSON.stringify({ commit: at, repositoryId, accountId: account });
   const merged = `GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/${of}&per_page=1`;
   const files = `${PULLS}/7/files?per_page=100`;
   const good = {
     ...OWN_RULES,
-    [result]: JSON.stringify({ verdict: "passed", print: "p" }),
+    [result]: passed(),
+    [WITHDRAWN]: "[]",
     [merged]: `${MERGED} 1 ${BEFORE}\n`,
     [contents("manifest", MERGED, of)]: text,
     [contents("source", MERGED, of)]: source(7),
@@ -924,6 +928,13 @@ test("the index is signed only from a main that its rules hold", onUnix, () => {
   assert.ok(sign.indexOf("run: node scripts/held.mjs") > 0 && sign.indexOf("held.mjs") < sign.indexOf("TISTY_SIGNING_KEY"));
 });
 
+test("a result of another repository or account lets nothing be signed", onUnix, () => {
+  const { said, passed, result } = signing("another-result");
+  assert.match(said(), /^approved=--approved/);
+  for (const more of [{ repositoryId: 8 }, { accountId: 54 }, { repositoryId: undefined }, { accountId: "55" }]) {
+    assert.match(said({ [result]: passed(more) }), /x .*does not say it passed/, JSON.stringify(more));
+  }
+});
 
 const workflow = (name) => readFileSync(here(`.github/workflows/${name}`), "utf8").replaceAll("\r", "");
 

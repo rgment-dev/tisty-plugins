@@ -35,6 +35,7 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       repository: ${{ steps.resolve.outputs.repository }}
       repositoryId: ${{ steps.resolve.outputs.repositoryId }}
+      accountId: ${{ steps.resolve.outputs.accountId }}
       commit: ${{ steps.resolve.outputs.commit }}
       path: ${{ steps.resolve.outputs.path }}
       manifest: ${{ steps.resolve.outputs.manifest }}
@@ -93,6 +94,8 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           COMMIT: ${{ needs.resolve.outputs.commit }}
           MANIFEST: ${{ needs.resolve.outputs.manifest }}
+          REPOSITORY_ID: ${{ needs.resolve.outputs.repositoryId }}
+          ACCOUNT_ID: ${{ needs.resolve.outputs.accountId }}
           OWNER: ${{ needs.resolve.outputs.owner }}
           VERDICT: ${{ needs.resolve.outputs.verdict }}
           SAID: ${{ needs.resolve.outputs.said }}

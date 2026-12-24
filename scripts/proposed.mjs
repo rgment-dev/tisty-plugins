@@ -47,7 +47,7 @@ export function proposed({ account, id }, head) {
   }
 }
 
-export const resultAt = ({ id, manifest, commit }) => `${id}/${manifest}-${commit}.json`;
+export const resultAt = ({ id, manifest, commit, repositoryId, accountId }) => `${id}/${manifest}-${commit}-${repositoryId}-${accountId}.json`;
 
 export function owner(one, ref) {
   const { id, version, repositoryId, accountId } = one;

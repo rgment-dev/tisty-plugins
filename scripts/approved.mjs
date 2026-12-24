@@ -18,16 +18,16 @@ const open = unguarded();
 if (open) stop(open);
 
 const manifest = createHash("sha256").update(readFileSync(process.argv[2])).digest("hex");
-const last = told({ id, manifest, commit });
-if (last?.verdict !== "passed") stop(`${resultAt({ id, manifest, commit })} does not say it passed before it was merged`);
-if (last.print !== print) stop("the package built now is not the one checked before it was merged");
-
 const folder = folderOf({ account, id });
 const merged = askedOnce(`commits?sha=main&path=${folder}&per_page=1`, '.[0] | "\\(.sha) \\(.parents | length) \\(.parents[0].sha)"', TISTY)[0];
 if (!merged) stop(`main of Tisty names no plugin ${account}/${id}`);
 const { sha, parents, before } = line(merged, "sha", "parents", "before");
 const one = proposed({ account, id }, sha);
 if (one.version !== version || one.commit !== commit || one.manifest !== manifest) stop("main of Tisty names another version by now: run that one");
+const last = told(one);
+const same = last?.repositoryId === one.repositoryId && last?.accountId === one.accountId;
+if (last?.verdict !== "passed" || !same) stop(`${resultAt(one)} does not say it passed before it was merged`);
+if (last.print !== print) stop("the package built now is not the one checked before it was merged");
 const { official, why: foreign } = placed(one);
 const why = foreign || elsewhere(one) || estranged(one);
 if (why) stop(why);
