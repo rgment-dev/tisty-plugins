@@ -141,7 +141,17 @@ package could still be downloaded. Delete the draft when you are done.
 
 ## 8. Turning it on
 
-*Settings › Secrets and variables › Actions › Variables*: a repository variable
+First, `testers.json` has to name the commit of `main` that last changed `tests.yml`,
+once it is merged, since with none no plugin is published:
+
+```sh
+gh api 'repos/rgment-dev/tisty-plugins/commits?sha=main&path=.github/workflows/tests.yml&per_page=1' --jq '.[0].sha'
+```
+
+It goes in as `[{ "commit": "<those 40 characters>" }]`, and *The first time* in
+[the tests plugins call](#the-tests-plugins-call) says how to see that it holds.
+
+Then, in *Settings › Secrets and variables › Actions › Variables*, a repository variable
 `TISTY_PUBLISHING` with the value `on`. Any other value stops the watch, the
 signing, the publishing and the index, so it is the switch to pull if the key or
 this repository looks wrong. **It stops withdrawals too:** if what is wrong is a

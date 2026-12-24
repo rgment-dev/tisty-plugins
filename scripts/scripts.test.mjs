@@ -402,7 +402,7 @@ process.stdout.write(process.env.SAID);
   assert.deepEqual(JSON.parse(readFileSync(join(at, "log"), "utf8")), [
     subject(7, COMMIT),
     ...["--repo", "ana/kanban", "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
-    ...["--predicate-type", "https://github.com/rgdevment/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
+    ...["--predicate-type", "https://github.com/rgment-dev/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
     ...["--signer-digest", TESTER, "--source-digest", COMMIT],
   ]);
   assert.match(asking("").why, /no attestations found/);
