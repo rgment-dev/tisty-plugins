@@ -739,12 +739,12 @@ dependencies = [
 [[package]]
 name = "tisty-flags"
 version = "0.1.0"
-source = "git+https://github.com/rgment-dev/Tisty?rev=9eb640e4b9380eb6f9559d033bd9d2b182b40330#9eb640e4b9380eb6f9559d033bd9d2b182b40330"
+source = "git+https://github.com/rgment-dev/Tisty?rev=dc5da1fa747254266cbb512a7257d48bfcd0e768#dc5da1fa747254266cbb512a7257d48bfcd0e768"
 
 [[package]]
 name = "tisty-locales"
 version = "0.1.0"
-source = "git+https://github.com/rgment-dev/Tisty?rev=9eb640e4b9380eb6f9559d033bd9d2b182b40330#9eb640e4b9380eb6f9559d033bd9d2b182b40330"
+source = "git+https://github.com/rgment-dev/Tisty?rev=dc5da1fa747254266cbb512a7257d48bfcd0e768#dc5da1fa747254266cbb512a7257d48bfcd0e768"
 dependencies = [
  "serde_json",
 ]
@@ -752,7 +752,7 @@ dependencies = [
 [[package]]
 name = "tisty-markdown"
 version = "0.1.0"
-source = "git+https://github.com/rgment-dev/Tisty?rev=9eb640e4b9380eb6f9559d033bd9d2b182b40330#9eb640e4b9380eb6f9559d033bd9d2b182b40330"
+source = "git+https://github.com/rgment-dev/Tisty?rev=dc5da1fa747254266cbb512a7257d48bfcd0e768#dc5da1fa747254266cbb512a7257d48bfcd0e768"
 dependencies = [
  "pulldown-cmark",
  "serde",
@@ -766,7 +766,7 @@ dependencies = [
 [[package]]
 name = "tisty-plugin"
 version = "0.1.0"
-source = "git+https://github.com/rgment-dev/Tisty?rev=9eb640e4b9380eb6f9559d033bd9d2b182b40330#9eb640e4b9380eb6f9559d033bd9d2b182b40330"
+source = "git+https://github.com/rgment-dev/Tisty?rev=dc5da1fa747254266cbb512a7257d48bfcd0e768#dc5da1fa747254266cbb512a7257d48bfcd0e768"
 dependencies = [
  "base64",
  "jiff",
