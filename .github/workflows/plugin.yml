@@ -33,6 +33,7 @@ jobs:
       account: ${{ steps.resolve.outputs.account }}
       repository: ${{ steps.resolve.outputs.repository }}
       repositoryId: ${{ steps.resolve.outputs.repositoryId }}
+      accountId: ${{ steps.resolve.outputs.accountId }}
       path: ${{ steps.resolve.outputs.path }}
       official: ${{ steps.resolve.outputs.official }}
       environment: ${{ steps.resolve.outputs.environment }}
@@ -108,6 +109,10 @@ jobs:
         with:
           name: merged
           path: merged
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report
+          path: report
       - id: approved
         env:
           ACCOUNT: ${{ needs.resolve.outputs.account }}
@@ -117,7 +122,7 @@ jobs:
           CLASS: ${{ needs.check.outputs.class }}
           PRINT: ${{ needs.check.outputs.print }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/approved.mjs merged/manifest.json
+        run: node scripts/approved.mjs merged/manifest.json approval.json
       - env:
           TISTY_SIGNING_KEY: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_KEY || secrets.COMMUNITY_PQ_SIGNING_KEY }}
           TISTY_SIGNING_PASSWORD: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_PASSWORD || secrets.COMMUNITY_PQ_SIGNING_PASSWORD }}
@@ -127,8 +132,22 @@ jobs:
           APPROVED: ${{ steps.approved.outputs.approved }}
         run: |
           args=(--keys merged/keys --sha256 "$SHA256" --manifest merged/manifest.json)
-          mkdir signed
+          mkdir -p signed
           target/release/tisty-directory seal checked/package.zip "signed/$ID-$VERSION.zip.seal.json" "${args[@]}" $APPROVED
+      - env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+          REPOSITORY: ${{ needs.resolve.outputs.repository }}
+          REPOSITORY_ID: ${{ needs.resolve.outputs.repositoryId }}
+          ACCOUNT: ${{ needs.resolve.outputs.account }}
+          ACCOUNT_ID: ${{ needs.resolve.outputs.accountId }}
+          OFFICIAL: ${{ needs.resolve.outputs.official }}
+          MANIFEST: ${{ needs.resolve.outputs.manifest }}
+          AGAIN: ${{ inputs.again }}
+        run: |
+          node scripts/record.mjs write checked/facts.json approval.json report/report.json \
+            "signed/$ID-$VERSION.zip.seal.json" "signed/$ID-$VERSION.signed-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed
@@ -148,6 +167,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed
@@ -156,6 +178,7 @@ jobs:
         with:
           name: checked
           path: checked
+      - run: node scripts/record.mjs keep signed/*.signed-*.json
       - if: inputs.again
         env:
           ID: ${{ inputs.id }}
@@ -164,7 +187,7 @@ jobs:
         run: |
           gh release download "$ID-v$VERSION" --dir published --pattern "$ID-$VERSION.zip"
           echo "$SHA256  published/$ID-$VERSION.zip" | sha256sum --check
-          gh release upload "$ID-v$VERSION" "signed/$ID-$VERSION.zip.seal.json" --clobber
+          gh release upload "$ID-v$VERSION" "signed/$ID-$VERSION.zip.seal.json" signed/*.signed-*.json --clobber
       - if: ${{ !inputs.again }}
         env:
           ID: ${{ inputs.id }}
@@ -185,5 +208,6 @@ jobs:
             echo
             echo "The checks look for known problems and can miss others. They are no endorsement: its author answers for it."
           } >notes.md
-          gh release create "$ID-v$VERSION" "$package" "$package.seal.json" --title "$ID $VERSION" --notes-file notes.md --latest=false
+          gh release create "$ID-v$VERSION" "$package" "$package.seal.json" signed/*.signed-*.json \
+            --title "$ID $VERSION" --notes-file notes.md --latest=false
       - run: gh workflow run index.yml

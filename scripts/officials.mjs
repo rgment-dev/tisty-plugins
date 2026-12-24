@@ -26,15 +26,18 @@ export function unguarded() {
   return missing.length > 0 ? `main of this repository is not held by its rules (${missing.join(", ")}), so its code could be anyone's` : "";
 }
 
-export function unapproved({ run, attempt, moderators }) {
+export function approvedRun({ run, attempt, moderators }) {
   const { environment } = OFFICIALS;
-  if (attempt !== "1") return "an approval says no attempt, so only the first one of a run counts: start another run";
+  const no = (why) => ({ why, by: [] });
+  if (attempt !== "1") return no("an approval says no attempt, so only the first one of a run counts: start another run");
   const RULES = '"\\(.can_admins_bypass) \\([.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length)"';
   const [bypass, reviewers] = askedOnce(`environments/${environment}`, RULES)[0].split(" ");
-  if (!(Number(reviewers) > 0)) return `the environment ${environment} asks nobody to approve`;
-  if (bypass !== "false") return `the environment ${environment} lets its administrators pass with no approval`;
+  if (!(Number(reviewers) > 0)) return no(`the environment ${environment} asks nobody to approve`);
+  if (bypass !== "false") return no(`the environment ${environment} lets its administrators pass with no approval`);
   const EACH = '.[] | .state as $state | .user.id as $who | .environments[] | "\\($state) \\($who) \\(.name)"';
-  const yes = askedOnce(`actions/runs/${run}/approvals`, EACH).map((line) => line.split(" "));
-  const said = yes.some(([state, who, ...name]) => state === "approved" && moderators.has(who) && name.join(" ") === environment);
-  return said ? "" : `no moderator approved this run in ${environment}`;
+  const by = askedOnce(`actions/runs/${run}/approvals`, EACH)
+    .map((line) => line.split(" "))
+    .filter(([state, who, ...name]) => state === "approved" && moderators.has(who) && name.join(" ") === environment)
+    .map(([, who]) => ({ where: environment, who: Number(who) }));
+  return by.length > 0 ? { why: "", by } : no(`no moderator approved this run in ${environment}`);
 }

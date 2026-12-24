@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync } from "node:fs";
-import { OFFICIALS, placed, unapproved, unguarded } from "./officials.mjs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { approvedRun, OFFICIALS, placed, unguarded } from "./officials.mjs";
 import { file, owner, proposed, proposing, resultAt, told, touched } from "./proposed.mjs";
 import { asked, askedOnce, elsewhere, estranged, folderOf, TISTY } from "./wanted.mjs";
 
@@ -34,15 +34,22 @@ if (why) stop(why);
 
 const whose = parents === "1" ? owner(one, before) : "changed";
 const needed = official || ASKED_FOR.has(riskiest) || whose === "changed";
-if (!needed) {
-  console.log(`ok ${riskiest} permissions, from ${whose === "new" ? "a new plugin" : "the repository and the account it had"}: no one has to approve it`);
-  process.exit(0);
-}
-
 const PULL = '.[] | select(.merged_at != null and .base.ref == "main") | "\\(.number) \\(.merge_commit_sha) \\(.head.sha) \\(.user.id)"';
 const pull = asked(`commits/${sha}/pulls`, PULL, TISTY)
   .map((text) => line(text, "number", "merge", "head", "author"))
   .find((it) => it.merge === sha);
+
+function signing(flag, by, said) {
+  const proposal = pull ? { number: Number(pull.number), author: Number(pull.author), head: pull.head, merge: sha } : { merge: sha };
+  writeFileSync(process.argv[3], JSON.stringify({ proposal, approvals: by }));
+  appendFileSync(process.env.GITHUB_OUTPUT, `approved=${flag}\n`);
+  console.log(`ok ${said}`);
+  process.exit(0);
+}
+
+if (!needed) {
+  signing("", [], `${riskiest} permissions, from ${whose === "new" ? "a new plugin" : "the repository and the account it had"}: no one has to approve it`);
+}
 if (!pull) stop("no pull request of Tisty merged it, so nobody approved it");
 const did = proposing(touched(pull.number));
 if (did?.account !== account || did.id !== id) stop(`pull request ${pull.number} did more than propose ${id}`);
@@ -54,7 +61,8 @@ for (const name of ["manifest.json", "source.json"]) {
 const moderators = new Set(JSON.parse(readFileSync(new URL("../moderators.json", import.meta.url), "utf8")).map((it) => String(it.id)));
 const REVIEW = '.[] | "\\(.user.id) \\(.state) \\(.commit_id)"';
 
-function unreviewed(its) {
+function reviewed(its) {
+  const no = (why) => ({ why, by: [] });
   const latest = new Map(
     asked(`pulls/${pull.number}/reviews?per_page=100`, REVIEW, TISTY)
       .map((text) => line(text, "who", "state", "commit"))
@@ -62,13 +70,15 @@ function unreviewed(its) {
       .map((it) => [it.who, it]),
   );
   const said = [...latest.values()].filter((it) => moderators.has(it.who) && it.who !== pull.author);
-  if (said.some((it) => it.state === "CHANGES_REQUESTED")) return `a moderator asked for changes in pull request ${pull.number}`;
-  if (its || said.some((it) => it.state === "APPROVED" && it.commit === pull.head)) return "";
-  return `no moderator approved the last commit of pull request ${pull.number}`;
+  if (said.some((it) => it.state === "CHANGES_REQUESTED")) return no(`a moderator asked for changes in pull request ${pull.number}`);
+  const by = said.filter((it) => it.state === "APPROVED" && it.commit === pull.head).map(({ who }) => ({ where: "review", who: Number(who) }));
+  return its || by.length > 0 ? { why: "", by } : no(`no moderator approved the last commit of pull request ${pull.number}`);
 }
 
 const its = official && pull.author === String(OFFICIALS.accountId);
-const left = unreviewed(its) || (official ? unapproved({ run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT, moderators }) : "");
-if (left) stop(left);
-appendFileSync(process.env.GITHUB_OUTPUT, `approved=${official ? "--official" : "--approved"}\n`);
-console.log(`ok a moderator approved ${official ? `this run in ${OFFICIALS.environment}` : `pull request ${pull.number} at ${pull.head}`}`);
+const review = reviewed(its);
+if (review.why) stop(review.why);
+const run = official ? approvedRun({ run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT, moderators }) : { why: "", by: [] };
+if (run.why) stop(run.why);
+const where = official ? `this run in ${OFFICIALS.environment}` : `pull request ${pull.number} at ${pull.head}`;
+signing(official ? "--official" : "--approved", [...review.by, ...run.by], `a moderator approved ${where}`);

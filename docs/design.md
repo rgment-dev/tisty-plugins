@@ -27,7 +27,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
 | `held.mjs` | Tells whether its rules hold `main`. The index is signed only then |
-| `approved.mjs <manifest.json>` | Holds a merged version to how it was merged |
+| `approved.mjs <manifest.json> <approval.json>` | Holds a merged version to how it was merged, and leaves who approved it |
+| `record.mjs write \| keep` | Writes what was signed, by which rules and by whom, and keeps it on the branch `results` |
 | `releases.mjs [--withdrawn \| --unmatched]` | The releases that are of a plugin; those withdrawn; or whether `withdrawn.json` names one never published |
 | `trial.sh <tisty> <package.zip> <sha256>` | Seals a package with keys made and thrown away, and reads the index back |
 | `broken.sh <tisty> <work>` | Holds that broken copies of the template are stopped, each for its own reason |
@@ -163,6 +164,13 @@ Each step of a workflow is a script, so it also runs outside of one.
 - With no key of the officials in the list, the one of the community seals them.
 - A later day would make the key of the officials last more than its year, so it asks
   for a new one too.
+
+### Who signed what
+
+- GitHub deletes a run after 90 days, and with it who approved Tisty's own plugins. So
+  the job that signs writes it down, and it is kept before the release is made.
+- It is kept once: a file that is there already and says something else stops the job.
+  No id starts with `_`, so none of its files is taken for a result.
 
 ### The index
 

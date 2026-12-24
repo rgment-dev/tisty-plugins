@@ -45,6 +45,8 @@ You will get an acknowledgement within 48 hours.
   if it cannot be read, nothing is signed.
 - **Nothing is signed while `main` is not held.** The signer asks GitHub whether its
   rules stop others from changing this repository.
+- **Who signed what stays written.** Each signature leaves a file that is never written
+  again: what was checked, who proposed it, who approved it and with which key.
 - **A plugin stays its author's.** Its repository is held by the number GitHub
   gives it, its author by the one of their account and each version by its tag.
   Passing either to another needs a moderator.

@@ -17,19 +17,21 @@ held.
      not run for you, so you can merge.
 2. *New tag ruleset*, for `*`, with the same *Bypass list*: *Restrict updates*,
    *Restrict deletions* and *Block force pushes*, since a tag is what says a version
-   was already published. Leave the branch `results` out of both: a job writes there.
-3. See that the first one holds. It has to name `update`, `deletion` and
+   was already published.
+3. Another branch ruleset, for `results`, with no *Bypass list*: *Restrict deletions* and
+   *Block force pushes*. The jobs write there, and what they wrote says who approved and
+   signed each version.
+4. See that the first one holds. It has to name `update`, `deletion` and
    `non_fast_forward`:
 
    ```sh
    gh api repos/rgment-dev/tisty-plugins/rules/branches/main --jq '.[].type'
    ```
 
-4. *Settings › Actions › General*: allow only actions of GitHub and
-   `google/osv-scanner-action@*`, require them pinned to a full commit, set
-   *Workflow permissions* to read only, and leave *Allow GitHub Actions to create
-   and approve pull requests* off.
-5. *Settings › General*:
+5. *Settings › Actions › General*: allow only actions of GitHub, require them pinned to
+   a full commit, set *Workflow permissions* to read only, and leave *Allow GitHub
+   Actions to create and approve pull requests* off.
+6. *Settings › General*:
    - *Pull requests*: *Collaborators only*, since the code comes in by them. A
      public repository can still be forked, and that is harmless: a fork has no
      secret, no environment and no release of this one.
@@ -37,9 +39,9 @@ held.
    - *Issues*, *Discussions*, *Projects* and *Wiki* off.
    - *Releases*: immutable releases **off**. Withdrawing a plugin turns its release
      back into a draft, which an immutable one may not allow.
-6. *Settings › Advanced Security*: private vulnerability reporting, secret scanning
+7. *Settings › Advanced Security*: private vulnerability reporting, secret scanning
    and push protection on.
-7. *Settings › Collaborators*: nobody.
+8. *Settings › Collaborators*: nobody.
 
 ## 2. The environments
 

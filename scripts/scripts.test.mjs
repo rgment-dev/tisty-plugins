@@ -525,7 +525,7 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   assert.equal(said.status, 0, said.stderr);
   assert.equal(
     readFileSync(join(free, "output"), "utf8"),
-    "account=ana\nrepository=ana/kanban\nrepositoryId=7\npath=.\nofficial=false\nenvironment=community\n",
+    "account=ana\nrepository=ana/kanban\nrepositoryId=7\naccountId=55\npath=.\nofficial=false\nenvironment=community\n",
   );
   const why = (at, more) => run("resolve.mjs", [tisty], at, { ...named, ...more }).stderr;
   assert.match(why(free, { COMMIT }), /Tisty now names/);
@@ -820,14 +820,17 @@ const signing = (name, { id = "kanban", accountId = 55, author = accountId } = {
     ...reviews([mario.id, "APPROVED"]),
   };
   let count = 0;
+  let last;
+  const kept = () => JSON.parse(readFileSync(join(last, "approval.json"), "utf8"));
   const said = (more = {}, env = {}, script = "approved.mjs") => {
     const at = gh(`${name}-${(count += 1)}`, { ...good, ...more });
     const told = { ...theirs, ACCOUNT: "ana", ID: id, VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", GITHUB_RUN_ID: "900", GITHUB_RUN_ATTEMPT: "1" };
-    const it = run(script, [manifest], at, { ...told, ...env });
+    last = at;
+    const it = run(script, [manifest, join(at, "approval.json")], at, { ...told, ...env });
     const out = existsSync(join(at, "output")) ? readFileSync(join(at, "output"), "utf8") : "";
     return it.status === 0 ? `${out}${it.stdout}` : `x ${out}${it.stderr}`;
   };
-  return { said, source, of, text, result, merged, files };
+  return { said, kept, passed, source, of, text, result, merged, files };
 };
 
 test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
@@ -835,7 +838,7 @@ test("what needs a moderator is not signed without one, on the very commit that 
   const none = reviews();
   const other = { [contents("source", BEFORE, of)]: source(8) };
   assert.match(said(), /^approved=--approved\nok a moderator approved/);
-  assert.match(said(none, { CLASS: "medium" }), /^ok .*no one has to approve it/);
+  assert.match(said(none, { CLASS: "medium" }), /^approved=\nok .*no one has to approve it/);
   assert.match(said(none), /x .*no moderator approved/);
   assert.match(said(none, { CLASS: "critical" }), /x .*no moderator approved/);
   assert.match(said({ ...none, ...other }, { CLASS: "minimal" }), /x .*no moderator approved/);
@@ -863,7 +866,7 @@ test("what needs a moderator is not signed without one, on the very commit that 
   assert.match(said({ [files]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
   assert.match(said({}, { PRINT: "q" }), /x .*is not the one checked/);
   assert.match(said({ [result]: undefined }), /x .*does not say it passed/);
-  assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p" }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
+  assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p", repositoryId: 7, accountId: 55 }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
   assert.match(said({}, { VERSION: "1.0.0" }), /x .*names another version/);
 });
 
@@ -977,6 +980,132 @@ test("a result of another repository or account lets nothing be signed", onUnix,
   for (const more of [{ repositoryId: 8 }, { accountId: 54 }, { repositoryId: undefined }, { accountId: "55" }]) {
     assert.match(said({ [result]: passed(more) }), /x .*does not say it passed/, JSON.stringify(more));
   }
+});
+
+test("what is signed keeps which pull request it came from and who approved it", onUnix, () => {
+  const community = signing("kept-community");
+  const proposal = { number: 7, author: 55, head: HEAD, merge: MERGED };
+  community.said();
+  assert.deepEqual(community.kept(), { proposal, approvals: [{ where: "review", who: mario.id }] });
+  community.said(reviews(), { CLASS: "minimal" });
+  assert.deepEqual(community.kept(), { proposal, approvals: [] });
+  community.said({ [PULL_OF]: "" }, { CLASS: "minimal" });
+  assert.deepEqual(community.kept(), { proposal: { merge: MERGED }, approvals: [] });
+  const own = signing("kept-own", { id: "brainsty", accountId: OFFICIALS.accountId });
+  own.said({ ...asks(), ...yes(), ...reviews() });
+  assert.deepEqual(own.kept().approvals, [{ where: "signing", who: mario.id }]);
+  const theirs = signing("kept-theirs", { id: "brainsty", accountId: OFFICIALS.accountId, author: 55 });
+  theirs.said({ ...asks(), ...yes() });
+  assert.deepEqual(theirs.kept().approvals, [{ where: "review", who: mario.id }, { where: "signing", who: mario.id }]);
+});
+
+const SIGNED = {
+  COMMIT,
+  REPOSITORY: "ana/kanban",
+  REPOSITORY_ID: "7",
+  ACCOUNT: "ana",
+  ACCOUNT_ID: "55",
+  OFFICIAL: "false",
+  MANIFEST: "m".repeat(64),
+  AGAIN: "false",
+  GITHUB_SHA: "f".repeat(40),
+  GITHUB_RUN_ID: "900",
+  GITHUB_RUN_ATTEMPT: "2",
+};
+
+test("the record of what was signed says the version, its source, its key, its rules and who approved it", () => {
+  const facts = { id: "kanban", version: "1.1.0", sha256: "s", size: 12, print: "p", class: "risky" };
+  const approval = { proposal: { number: 7 }, approvals: [{ where: "review", who: 1 }] };
+  const checks = [{ name: "rules", verdict: "passed" }];
+  const at = write(join(scratch, "record"), {
+    "facts.json": facts,
+    "approval.json": approval,
+    "report.json": { checks },
+    "seal.json": { signature: "x", body: JSON.stringify({ by: "a-key" }) },
+  });
+  const out = join(at, "signed/record.json");
+  const paths = ["facts.json", "approval.json", "report.json", "seal.json"].map((name) => join(at, name));
+  const said = run("record.mjs", ["write", ...paths, out], at, SIGNED);
+  assert.equal(said.status, 0, said.stderr);
+  const { at: when, ...record } = JSON.parse(readFileSync(out, "utf8"));
+  assert.ok(Date.parse(when) > 0);
+  assert.deepEqual(record, {
+    v: 1,
+    ...facts,
+    commit: COMMIT,
+    repository: "ana/kanban",
+    repositoryId: 7,
+    account: "ana",
+    accountId: 55,
+    official: false,
+    manifest: SIGNED.MANIFEST,
+    key: "a-key",
+    rules: { tisty: rules(), here: SIGNED.GITHUB_SHA },
+    checks,
+    ...approval,
+    run: 900,
+    attempt: 2,
+    again: false,
+  });
+  const { sign } = jobsOf("plugin.yml");
+  const step = sign.split(/^ {6}- /m).find((one) => one.includes("record.mjs write"));
+  for (const name of Object.keys(SIGNED).filter((one) => !one.startsWith("GITHUB_"))) assert.match(step, new RegExp(`^ {10}${name}: `, "m"), name);
+});
+
+const answeringInTurn = (name, answers) => {
+  const at = write(join(scratch, name), {
+    gh: `#!/usr/bin/env node
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const answers = ${JSON.stringify(answers)};
+const method = args[1].slice("--method=".length);
+const key = method + " " + args[2];
+const calls = JSON.parse(readFileSync(${JSON.stringify(join(scratch, name, "calls"))}, "utf8"));
+const nth = calls.filter(([one]) => one === key).length;
+calls.push([key, args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : null]);
+writeFileSync(${JSON.stringify(join(scratch, name, "calls"))}, JSON.stringify(calls));
+const [status, said] = answers[key]?.[Math.min(nth, answers[key].length - 1)] ?? [1, "HTTP 404"];
+if (status) { console.error(said); process.exit(status); }
+process.stdout.write(said);
+`,
+    calls: "[]",
+  });
+  chmodSync(join(at, "gh"), 0o755);
+  return at;
+};
+
+test("a record is kept once, and what is there already is never written over", onUnix, () => {
+  const text = `${JSON.stringify({ id: "kanban", version: "1.1.0", run: 900, attempt: 1 })}\n`;
+  const file = "repos/o/r/contents/_signed/kanban/1.1.0-900-1.json";
+  const there = (said) => [0, JSON.stringify({ sha: "old", content: Buffer.from(said).toString("base64") })];
+  const missing = [1, "gh: Not Found (HTTP 404)"];
+  const conflict = [1, "gh: Conflict (HTTP 409)"];
+  const kept = (name, gets, puts = [[0, "{}"]]) => {
+    const at = answeringInTurn(name, { "GET repos/o/r/git/ref/heads/results": [[0, "{}"]], [`GET ${file}?ref=results`]: gets, [`PUT ${file}`]: puts });
+    write(at, { "record.json": text });
+    const said = run("record.mjs", ["keep", join(at, "record.json")], at);
+    const sent = JSON.parse(readFileSync(join(at, "calls"), "utf8")).filter(([key]) => key.startsWith("PUT "));
+    return { status: said.status, stderr: said.stderr, sent: sent.map(([, body]) => body) };
+  };
+  const fresh = kept("record-fresh", [missing]);
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.equal(fresh.sent.length, 1);
+  assert.equal("sha" in fresh.sent[0], false);
+  assert.equal(fresh.sent[0].branch, "results");
+  assert.equal(Buffer.from(fresh.sent[0].content, "base64").toString(), text);
+  const same = kept("record-same", [there(text)]);
+  assert.deepEqual([same.status, same.sent], [0, []]);
+  const other = kept("record-other", [there("another\n")]);
+  assert.deepEqual([other.status, other.sent], [1, []]);
+  assert.match(other.stderr, /says something else/);
+  const again = kept("record-conflict", [missing], [conflict, [0, "{}"]]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.sent.length, 2);
+  assert.ok(again.sent.every((body) => !("sha" in body)));
+  const raced = kept("record-raced", [missing, there(text)], [conflict]);
+  assert.deepEqual([raced.status, raced.sent.length], [0, 1]);
+  const lost = kept("record-lost", [missing, there("another\n")], [conflict]);
+  assert.deepEqual([lost.status, lost.sent.length], [1, 1]);
 });
 
 const workflow = (name) => readFileSync(here(`.github/workflows/${name}`), "utf8").replaceAll("\r", "");

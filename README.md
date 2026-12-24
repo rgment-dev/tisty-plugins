@@ -137,6 +137,18 @@ that is `unfinished`, or that failed at its `source`, is tried again up to three
 times a day, and every open proposal is judged again when this repository takes
 newer rules from Tisty.
 
+### Reading who signed a version
+
+Each time a version is signed, its release and the branch `results`, in
+`_signed/<id>/`, get a file of their own that is never written again. It says:
+
+- what was signed: its commit, its repository and account by their numbers, the
+  package's SHA-256 and fingerprint, its riskiest permission and the key;
+- by which rules: the commit of Tisty and of this repository, and each check, with the
+  run of its own repository that was taken;
+- by whom: the pull request, who proposed it, and who approved it and where, all by the
+  number of their account, and the run that signed it.
+
 ## When a plugin is withdrawn
 
 [`withdrawn.json`](withdrawn.json) says what was withdrawn, why and when. The
