@@ -78,8 +78,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 - The run waits for days if need be. So what was merged, whose the repository is and
   the package's fingerprint are looked at after the approval and not before.
 - What signs with no one waiting, the index and the plugins of others, is in another
-  environment. The secrets have the same names in both, so a job never says which key
-  it takes.
+  environment. Each secret is named after its key, as everywhere else it is kept, so
+  the job asks for the officials' and takes the community's when there is none.
 - Tisty takes every id of its own out of an index it reads. One in it would make the
   index read back differ from the one signed, so none goes in.
 

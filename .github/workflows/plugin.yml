@@ -119,8 +119,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/approved.mjs merged/manifest.json
       - env:
-          TISTY_SIGNING_KEY: ${{ secrets.TISTY_SIGNING_KEY }}
-          TISTY_SIGNING_PASSWORD: ${{ secrets.TISTY_SIGNING_PASSWORD }}
+          TISTY_SIGNING_KEY: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_KEY || secrets.COMMUNITY_PQ_SIGNING_KEY }}
+          TISTY_SIGNING_PASSWORD: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_PASSWORD || secrets.COMMUNITY_PQ_SIGNING_PASSWORD }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.check.outputs.sha256 }}

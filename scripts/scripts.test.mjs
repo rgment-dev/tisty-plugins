@@ -937,17 +937,22 @@ const jobsOf = (name) =>
 test("the signing secrets reach only the jobs that sign, each in its environment", () => {
   const reaching = [];
   for (const name of readdirSync(here(".github/workflows"))) {
-    assert.doesNotMatch(readFileSync(here(`.github/workflows/${name}`), "utf8"), /secrets: inherit|TISTY_COMMUNITY_/, name);
+    assert.doesNotMatch(readFileSync(here(`.github/workflows/${name}`), "utf8"), /secrets: inherit|secrets\.TISTY_/, name);
     for (const [job, text] of Object.entries(jobsOf(name))) {
-      if (/TISTY_SIGNING|^ {4}environment:/m.test(text)) reaching.push(`${name} ${job}`);
+      if (/_PQ_SIGNING_|TISTY_SIGNING|^ {4}environment:/m.test(text)) reaching.push(`${name} ${job}`);
     }
   }
   assert.deepEqual(reaching.sort(), ["index.yml sign", "plugin.yml sign"]);
   assert.match(jobsOf("index.yml").sign, /^ {4}environment: community$/m);
-  assert.doesNotMatch(jobsOf("index.yml").sign, /environment:.*signing/);
+  assert.doesNotMatch(jobsOf("index.yml").sign, /environment:.*signing|OFFICIALS/);
   const { resolve, sign } = jobsOf("plugin.yml");
   assert.match(sign, /^ {4}environment: \$\{\{ needs\.resolve\.outputs\.environment \}\}$/m);
   assert.match(resolve, /^ {6}environment: \$\{\{ steps\.resolve\.outputs\.environment \}\}$/m);
+  for (const half of ["KEY", "PASSWORD"]) {
+    assert.ok(jobsOf("index.yml").sign.includes(`TISTY_SIGNING_${half}: \${{ secrets.COMMUNITY_PQ_SIGNING_${half} }}\n`));
+    const either = `secrets.OFFICIALS_PQ_SIGNING_${half} || secrets.COMMUNITY_PQ_SIGNING_${half}`;
+    assert.ok(sign.includes(`TISTY_SIGNING_${half}: \${{ needs.resolve.outputs.official == 'true' && ${either} }}\n`));
+  }
 });
 
 const testsStep = () => {

@@ -68,7 +68,7 @@ Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind:
 | Key | What it signs | Where its secret half lives | If it is lost | If it leaks |
 | :-- | :-- | :-- | :-- | :-- |
 | `main` | The list of keys | Your password manager, never GitHub | Sign with `spare` | A new version of Tisty with new roots |
-| `spare` | The same | Another place, away from the first | Change it in the next version of Tisty | The same |
+| `spare` | The same | The same, as items of its own | Change it in the next version of Tisty | The same |
 | `community` | The index and each community plugin | The `community` environment | [Change it](#the-keys-run-out) | [Take it back](#a-key-that-leaked) |
 | `officials` | Tisty's own plugins | The `signing` environment | The same | The same |
 
@@ -86,7 +86,8 @@ cargo run --release --locked -- new-keys <folder> main spare community officials
 ```
 
 It asks for a password for each key, twice, and leaves two files for each:
-`<name>.secret`, and `<name>.pub`, which is public.
+`<name>.secret`, and `<name>.pub`, which is public. Use only plain letters, digits and
+signs in the passwords: an accented one can reach GitHub as another.
 
 Then, in a clone of Tisty, write the two roots and sign the first list. The day
 is the last one the keys hold, a year away at most.
@@ -101,17 +102,31 @@ repository reads the list from its `main`.
 
 ## 4. The secrets
 
-*Settings › Environments*, and in each one *Environment secrets*. They have the same
-names in both, and never go in the secrets of the repository, where any job could
-read them:
+*Settings › Environments*, and in each one *Environment secrets*, never in the secrets
+of the repository, where any job could read them:
 
-| Secret | In `community` | In `signing` |
+| Environment | Secret | What it holds |
 | :-- | :-- | :-- |
-| `TISTY_SIGNING_KEY` | The whole of `community.secret` | The whole of `officials.secret`, or of `community.secret` without one |
-| `TISTY_SIGNING_PASSWORD` | Its password | Its password |
+| `community` | `COMMUNITY_PQ_SIGNING_KEY` | The whole of `community.secret` |
+| | `COMMUNITY_PQ_SIGNING_PASSWORD` | Its password |
+| `signing` | `OFFICIALS_PQ_SIGNING_KEY` | The whole of `officials.secret` |
+| | `OFFICIALS_PQ_SIGNING_PASSWORD` | Its password |
 
-Keep `main.secret` and `spare.secret`, with their passwords, where the table of the
-keys says, and see that you can read them back before you delete the folder.
+With no `officials`, put the two of `community` in `signing` as well, under the same
+names they have there.
+
+In the password manager each key has the name it has here, an item for each value, and
+its public half beside it, which is the second line of its `.pub`:
+
+| File | Secret half | Password | Public half |
+| :-- | :-- | :-- | :-- |
+| `main` | `PLUGINS_ROOT_PQ_SIGNING_KEY` | `PLUGINS_ROOT_PQ_SIGNING_PASSWORD` | `PLUGINS_ROOT_PQ_KEY` |
+| `spare` | `PLUGINS_ROOT_PQ_SIGNING_KEY_SPARE` | `PLUGINS_ROOT_PQ_SIGNING_PASSWORD_SPARE` | `PLUGINS_ROOT_PQ_KEY_SPARE` |
+| `community` | `COMMUNITY_PQ_SIGNING_KEY` | `COMMUNITY_PQ_SIGNING_PASSWORD` | `COMMUNITY_PQ_KEY` |
+| `officials` | `OFFICIALS_PQ_SIGNING_KEY` | `OFFICIALS_PQ_SIGNING_PASSWORD` | `OFFICIALS_PQ_KEY` |
+
+The two of the root never go to GitHub. See that you can read each one back, both
+lines of a secret half included, before you delete the folder.
 
 ## 5. Who approves
 
@@ -279,8 +294,9 @@ own holds any more. So do all of it, with no build of Tisty in between:
 
 1. `new-keys <folder> officials`, and with a root's file back in the folder,
    `list <folder> <keys folder> --officials officials`.
-2. Merge that `list.json` in Tisty, and put the new key and its password in the
-   secrets of `signing`.
+2. Merge that `list.json` in Tisty, and put the new key and its password in `signing`,
+   as `OFFICIALS_PQ_SIGNING_KEY` and `OFFICIALS_PQ_SIGNING_PASSWORD`. Take the two of
+   `community` out of it.
 3. *Seal again* each of Tisty's own plugins, below, and approve each one.
 
 ### A key that leaked
