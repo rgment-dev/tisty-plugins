@@ -5,19 +5,19 @@ use jiff::Timestamp;
 use tisty_directory::index::Published;
 use tisty_directory::key::{self, Signer};
 use tisty_directory::keys::{self, Change, Held};
-use tisty_directory::sign::{Checked, sealed};
+use tisty_directory::sign::{Approved, Checked, sealed};
 use tisty_directory::{index, package};
 use tisty_plugin::directory::seal_of;
 
 const USAGE: &str = "tisty-directory pack <folder> <out.zip>
-tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved]
+tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved | --official]
 tisty-directory index <folder of zips and seals> <out.json> --keys <folder> --repository <owner/name> --withdrawn <file> [--previous <file>]
 tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
 
 On the maker's own computer, away from any server:
 tisty-directory new-keys <folder> <name>... [--no-password]
 tisty-directory roots <folder> <keys folder>
-tisty-directory list <folder> <keys folder> [--community <name> --until <day>] [--revoke community|<name>]... [--by main|spare]";
+tisty-directory list <folder> <keys folder> [--community <name> --until <day>] [--officials <name>] [--revoke community|officials|<name>]... [--by main|spare]";
 
 struct Said(Vec<String>);
 
@@ -98,7 +98,12 @@ fn seal(mut said: Said) -> Result<String, String> {
     let held = held(&mut said)?;
     let sha256 = said.needed("--sha256")?;
     let manifest = read(said.needed("--manifest")?)?;
-    let approved = said.flag("--approved");
+    let approved = match (said.flag("--approved"), said.flag("--official")) {
+        (false, false) => None,
+        (true, false) => Some(Approved::ByModerator),
+        (false, true) => Some(Approved::ByOwner),
+        (true, true) => return Err(USAGE.into()),
+    };
     let [package, out] = said.rest()?;
     let checked = Checked {
         sha256: &sha256,
@@ -176,6 +181,7 @@ fn list(mut said: Said) -> Result<String, String> {
         (None, None) => None,
         _ => return Err("--community and --until go together".into()),
     };
+    let officials = said.option("--officials")?;
     let mut revoke = Vec::new();
     while let Some(one) = said.option("--revoke")? {
         revoke.push(one);
@@ -184,6 +190,7 @@ fn list(mut said: Said) -> Result<String, String> {
     let [secrets, folder] = said.rest()?;
     let change = Change {
         community,
+        officials: officials.as_deref(),
         revoke: &revoke,
         by: &by,
         now: now()?,

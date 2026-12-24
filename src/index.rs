@@ -9,6 +9,7 @@ use tisty_plugin::directory::{
 };
 use tisty_plugin::manifest::{Manifest, Permission};
 use tisty_plugin::package::{MANIFEST, sha256};
+use tisty_plugin::reserved;
 use tisty_plugin::sealed::Sealed;
 
 use crate::key::Signer;
@@ -72,7 +73,7 @@ pub fn offered(
     let mut plugins: BTreeMap<String, Vec<(Stated, &Published)>> = BTreeMap::new();
     for one in published {
         let said = stated(&one.zip)?;
-        if !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
+        if !reserved(&said.id) && !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
             plugins
                 .entry(said.id.clone())
                 .or_default()

@@ -8,8 +8,8 @@ use tisty_plugin::manifest::{self, Manifest};
 use tisty_plugin::package::{Package, sha256};
 use tisty_plugin::permission::Class;
 use tisty_plugin::runs::Here;
-use tisty_plugin::trust::{Trust, vouched};
-use tisty_plugin::{Admission, admit_on};
+use tisty_plugin::trust::{Provenance, Trust, vouched, vouched_own};
+use tisty_plugin::{Admission, admit_on, reserved};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
 
@@ -125,7 +125,12 @@ pub fn admitted(bytes: &[u8], seal: &[u8], trust: Trust<'_>) -> Result<Admission
         .map_err(|e| e.to_string())?;
     let said = manifest::read(package.manifest()).map_err(|e| e.to_string())?;
     let refused = |e: tisty_plugin::Refusal| format!("{}: {e}", said.id);
-    let vouched = vouched(&package, Some(seal), trust).map_err(refused)?;
+    let vouched = if reserved(&said.id) {
+        vouched_own(&package, seal, trust).map_err(refused)?;
+        Provenance::ReviewedToChangeTisty.into()
+    } else {
+        vouched(&package, Some(seal), trust).map_err(refused)?
+    };
     let mut admission = None;
     for system in &said.platforms {
         let here = Here {

@@ -7,7 +7,7 @@ use tisty_directory::index::{Published, address, offered, read, signed as indexe
 use tisty_directory::key::{Signer, made};
 use tisty_directory::keys::{Change, Held, next, write_roots};
 use tisty_directory::package::{Contents, admitted, packed, zipped};
-use tisty_directory::sign::{Checked, sealed};
+use tisty_directory::sign::{Approved, Checked, sealed};
 use tisty_plugin::directory::{Index, Release, Shown, delivered};
 use tisty_plugin::package::sha256;
 use tisty_plugin::trust::Provenance;
@@ -21,12 +21,14 @@ struct Made {
     first: TempDir,
     rotated: TempDir,
     leaked: TempDir,
+    own: TempDir,
 }
 
 fn list(secrets: &Path, into: &Path, community: &str, revoke: &[&str], by: &str) {
     let revoke: Vec<String> = revoke.iter().map(|one| (*one).to_owned()).collect();
     let change = Change {
         community: Some((community, "2027-12-31".parse().unwrap())),
+        officials: None,
         revoke: &revoke,
         by,
         now: NOW,
@@ -36,7 +38,7 @@ fn list(secrets: &Path, into: &Path, community: &str, revoke: &[&str], by: &str)
 
 static MADE: LazyLock<Made> = LazyLock::new(|| {
     let secrets = tempfile::tempdir().unwrap();
-    for name in ["main", "spare", "community", "next"] {
+    for name in ["main", "spare", "community", "next", "officials", "other"] {
         made(secrets.path(), name, true).unwrap();
     }
     let started = || {
@@ -55,11 +57,19 @@ static MADE: LazyLock<Made> = LazyLock::new(|| {
         &["community"],
         "spare",
     );
+    let own = started();
+    let change = Change {
+        community: None,
+        officials: Some("officials"),
+        ..nothing()
+    };
+    next(secrets.path(), own.path(), &change).unwrap();
     Made {
         secrets,
         first,
         rotated,
         leaked,
+        own,
     }
 });
 
@@ -109,7 +119,14 @@ impl Case {
         Checked {
             sha256: &self.sha256,
             manifest: &self.manifest,
-            approved: false,
+            approved: None,
+        }
+    }
+
+    fn approved(&self, by: Approved) -> Checked<'_> {
+        Checked {
+            approved: Some(by),
+            ..self.checked()
         }
     }
 
@@ -267,10 +284,7 @@ fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
 fn a_release_shows_the_permissions_its_manifest_asks_for() {
     let held = held(&MADE.first);
     let asking = case("kanban-board", "1.0.0", NETWORK);
-    let approved = Checked {
-        approved: true,
-        ..asking.checked()
-    };
+    let approved = asking.approved(Approved::ByModerator);
     let seal = sealed(&asking.bytes, &approved, &held, &signer("community")).unwrap();
     let published = [Published {
         zip: asking.bytes,
@@ -368,10 +382,7 @@ fn a_risky_or_critical_permission_waits_for_a_moderator_and_then_is_reviewed() {
         let why = asking.sealed(&held, "community").unwrap_err();
         assert!(why.contains("nobody approved it"), "{why}");
 
-        let approved = Checked {
-            approved: true,
-            ..asking.checked()
-        };
+        let approved = asking.approved(Approved::ByModerator);
         let seal = sealed(&asking.bytes, &approved, &held, &signer("community")).unwrap();
 
         let admission = admitted(&asking.bytes, &seal, held.trust()).unwrap();
@@ -379,21 +390,182 @@ fn a_risky_or_critical_permission_waits_for_a_moderator_and_then_is_reviewed() {
     }
 }
 
-#[test]
-fn an_id_of_tistys_own_is_never_sealed_here_even_approved() {
-    let held = held(&MADE.first);
-    for id in RESERVED_IDS {
-        let posing = case(id, "9.0.0", "");
-        let approved = Checked {
-            approved: true,
-            ..posing.checked()
-        };
+fn own_ids() -> impl Iterator<Item = &'static str> {
+    RESERVED_IDS.iter().copied().chain(["tisty-board"])
+}
 
-        assert!(
-            sealed(&posing.bytes, &approved, &held, &signer("community")).is_err(),
-            "{id}"
-        );
+#[test]
+fn an_id_of_tistys_own_is_sealed_only_with_its_owners_approval() {
+    let held = held(&MADE.first);
+    for id in own_ids() {
+        let own = case(id, "9.0.0", "");
+        for checked in [own.checked(), own.approved(Approved::ByModerator)] {
+            let why = sealed(&own.bytes, &checked, &held, &signer("community")).unwrap_err();
+            assert!(why.contains("its owner did not approve it"), "{id}: {why}");
+        }
+
+        let approved = own.approved(Approved::ByOwner);
+        let seal = sealed(&own.bytes, &approved, &held, &signer("community")).unwrap();
+
+        let admission = admitted(&own.bytes, &seal, held.trust()).unwrap();
+        assert_eq!(admission.provenance(), Provenance::ReviewedToChangeTisty);
     }
+}
+
+#[test]
+fn the_owners_approval_seals_no_plugin_of_another() {
+    let held = held(&MADE.first);
+    let kanban = case("kanban-board", "1.0.0", "");
+
+    let approved = kanban.approved(Approved::ByOwner);
+    let why = sealed(&kanban.bytes, &approved, &held, &signer("community")).unwrap_err();
+
+    assert!(why.contains("is not an id of Tisty's own"), "{why}");
+}
+
+#[test]
+fn with_a_key_of_the_officials_the_community_one_seals_none_of_tistys_own() {
+    let (without, with) = (held(&MADE.first), held(&MADE.own));
+    let own = case("brainsty", "1.0.0", PROCESSES);
+    let approved = own.approved(Approved::ByOwner);
+    let stolen = sealed(&own.bytes, &approved, &without, &signer("community")).unwrap();
+
+    assert!(admitted(&own.bytes, &stolen, with.trust()).is_err());
+    assert!(sealed(&own.bytes, &approved, &with, &signer("community")).is_err());
+    let seal = sealed(&own.bytes, &approved, &with, &signer("officials")).unwrap();
+    assert!(admitted(&own.bytes, &seal, with.trust()).is_ok());
+    assert!(
+        case("kanban-board", "1.0.0", "")
+            .sealed(&with, "officials")
+            .is_err()
+    );
+}
+
+#[test]
+fn a_plugin_of_tistys_own_never_goes_in_the_index_nor_stops_it() {
+    let held = held(&MADE.own);
+    let own = case("brainsty", "1.0.0", "");
+    let approved = own.approved(Approved::ByOwner);
+    let seal = sealed(&own.bytes, &approved, &held, &signer("officials")).unwrap();
+    let published = [
+        one("1.0.0"),
+        Published {
+            zip: own.bytes,
+            seal: Some(seal),
+        },
+    ];
+
+    let offered = offered(&published, &[], REPOSITORY, &held).unwrap();
+    assert!(offered.left_out.is_empty());
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let ids: Vec<_> = read(&index, &published, &held)
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|one| one.id)
+        .collect();
+    assert_eq!(ids, ["kanban-board"]);
+}
+
+#[test]
+fn the_key_of_the_officials_is_put_changed_and_taken_back() {
+    let into = copied(&MADE.first);
+    let said = |officials: Option<&str>, revoke: &[&str]| {
+        let revoke: Vec<String> = revoke.iter().map(|one| (*one).to_owned()).collect();
+        let change = Change {
+            community: None,
+            officials,
+            revoke: &revoke,
+            ..nothing()
+        };
+        next(MADE.secrets.path(), into.path(), &change)
+    };
+    let none = said(None, &["officials"]).unwrap_err();
+    assert!(none.contains("no key of the officials"), "{none}");
+
+    let put = said(Some("officials"), &[]).unwrap();
+    let first = put.officials.clone().unwrap();
+    assert_eq!(held(&into).officials().unwrap(), &first);
+    assert_ne!(put.community, put.officials);
+    let again = said(Some("officials"), &[]).unwrap_err();
+    assert!(again.contains("make another"), "{again}");
+    assert!(said(Some("community"), &[]).is_err());
+
+    let changed = said(Some("other"), &[]).unwrap();
+    assert_ne!(changed.officials, Some(first));
+    assert_eq!((changed.until, changed.revoked.len()), (put.until, 0));
+
+    let taken = said(None, &["officials"]).unwrap();
+    assert_eq!(taken.revoked, [changed.officials.unwrap()]);
+    assert_eq!(taken.officials, None);
+    assert_eq!(taken.community, put.community);
+    assert_eq!(held(&into).officials().unwrap(), &put.community.unwrap());
+}
+
+#[test]
+fn a_later_day_asks_for_a_new_key_of_the_officials_too() {
+    let into = copied(&MADE.own);
+    let said = |community, officials, day: &str| {
+        let change = Change {
+            community: Some((community, day.parse().unwrap())),
+            officials,
+            ..nothing()
+        };
+        next(MADE.secrets.path(), into.path(), &change)
+    };
+
+    let why = said("next", None, "2028-01-01").unwrap_err();
+    assert!(why.contains("key of the officials"), "{why}");
+    let same = said("next", None, "2027-12-31").unwrap();
+    assert_eq!(same.officials, held(&MADE.own).keys.officials);
+    let later = said("community", Some("other"), "2028-01-01").unwrap();
+    assert!(later.until > same.until);
+}
+
+#[test]
+fn the_command_takes_the_owners_approval_for_tistys_own_and_no_two_at_once() {
+    let into = copied(&MADE.first);
+    let now = jiff::Timestamp::now();
+    let month = jiff::Timestamp::from_second(now.as_second() + 30 * 24 * 60 * 60).unwrap();
+    let day = jiff::tz::TimeZone::UTC.to_datetime(month).date();
+    let change = Change {
+        community: Some(("next", day)),
+        now: u64::try_from(now.as_second()).unwrap(),
+        ..nothing()
+    };
+    next(MADE.secrets.path(), into.path(), &change).unwrap();
+    let own = case("brainsty", "1.0.0", "");
+    let folder = tempfile::tempdir().unwrap();
+    let at = |name: &str| folder.path().join(name);
+    std::fs::write(at("package.zip"), &own.bytes).unwrap();
+    std::fs::write(at("manifest.json"), &own.manifest).unwrap();
+    let seal = |flags: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_tisty-directory"))
+            .arg("seal")
+            .args([at("package.zip"), at("seal.json")])
+            .arg("--keys")
+            .arg(into.path())
+            .args(["--sha256", &own.sha256])
+            .arg("--manifest")
+            .arg(at("manifest.json"))
+            .args(flags)
+            .env(
+                "TISTY_SIGNING_KEY",
+                std::fs::read_to_string(MADE.secrets.path().join("next.secret")).unwrap(),
+            )
+            .env("TISTY_SIGNING_PASSWORD", "")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+
+    for flags in [&[][..], &["--approved"], &["--approved", "--official"]] {
+        assert!(!seal(flags), "{flags:?}");
+        assert!(!at("seal.json").exists(), "{flags:?}");
+    }
+    assert!(seal(&["--official"]));
 }
 
 #[test]
@@ -579,6 +751,7 @@ fn a_list_follows_the_one_before_and_only_a_root_signs_it() {
 fn nothing() -> Change<'static> {
     Change {
         community: Some(("next", "2027-12-31".parse().unwrap())),
+        officials: None,
         revoke: &[],
         by: "main",
         now: NOW,
