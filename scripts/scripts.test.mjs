@@ -911,6 +911,19 @@ test("nothing of a main that its rules do not hold is signed", onUnix, () => {
   }
 });
 
+test("the index is signed only from a main that its rules hold", onUnix, () => {
+  const said = (rules, name) => run("held.mjs", [], answering(name, { "repos/o/r/rules/branches/main": rules }));
+  const all = HELD.map((one) => one.type);
+  assert.equal(said(all, "gh-held").status, 0);
+  for (const type of all) {
+    const it = said(all.filter((one) => one !== type), `gh-loose-${type}`);
+    assert.equal(it.status, 1, type);
+    assert.match(it.stdout, new RegExp(`not held by its rules \\(${type}\\)`));
+  }
+  const { sign } = jobsOf("index.yml");
+  assert.ok(sign.indexOf("run: node scripts/held.mjs") > 0 && sign.indexOf("held.mjs") < sign.indexOf("TISTY_SIGNING_KEY"));
+});
+
 const jobsOf = (name) =>
   Object.fromEntries(
     readFileSync(here(`.github/workflows/${name}`), "utf8")

@@ -26,6 +26,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
+| `held.mjs` | Tells whether its rules hold `main`. The index is signed only then |
 | `approved.mjs <manifest.json>` | Holds a merged version to how it was merged |
 | `releases.mjs [--withdrawn \| --unmatched]` | The releases that are of a plugin; those withdrawn; or whether `withdrawn.json` names one never published |
 | `trial.sh <tisty> <package.zip> <sha256>` | Seals a package with keys made and thrown away, and reads the index back |
