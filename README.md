@@ -72,8 +72,12 @@ checks. What is theirs alone:
   and is refused to anyone else.
 - **The approval.** Every version waits for a moderator in the run that signs it,
   whatever it asks for, since nobody approves a pull request of their own.
-- **Where they are.** In their release and not in the index, for now. Each version of
-  Tisty takes in the one it names, by its SHA-256 and its seal.
+- **The key.** They are sealed with the one of the officials, and never with the
+  community's while the list names both.
+- **Where they are.** In their release and in the index, as any other, from the Tisty
+  in `tisty.commit` that shows them there. Until then the index leaves them out and
+  says so. Each version of Tisty also takes in the one it names, by its SHA-256 and
+  its seal.
 
 ### The proof of its tests
 

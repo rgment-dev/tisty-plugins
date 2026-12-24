@@ -81,7 +81,7 @@ pub fn offered(
                 continue;
             }
         };
-        if !reserved(&said.id) && !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
+        if !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
             plugins
                 .entry(said.id.clone())
                 .or_default()
@@ -135,6 +135,9 @@ fn released(
     repository: &str,
     held: &Held,
 ) -> Result<(Manifest, Release), String> {
+    if reserved(&said.id) && held.keys.officials.is_none() {
+        return Err("the list of keys names none of the officials".into());
+    }
     let seal = one.seal.as_deref().ok_or("its release carries no seal")?;
     let admission = admitted(&one.zip, seal, held.trust())?;
     let manifest = admission.manifest().clone();

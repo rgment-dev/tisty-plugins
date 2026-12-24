@@ -426,7 +426,7 @@ fn with_a_key_of_the_officials_the_community_one_seals_none_of_tistys_own() {
 }
 
 #[test]
-fn a_plugin_of_tistys_own_never_goes_in_the_index_nor_stops_it() {
+fn a_plugin_of_tistys_own_that_this_tisty_does_not_show_is_told_and_stops_no_other() {
     let held = held(&MADE.own);
     let own = case("brainsty", "1.0.0", "");
     let approved = own.approved(Approved::ByOwner);
@@ -442,6 +442,8 @@ fn a_plugin_of_tistys_own_never_goes_in_the_index_nor_stops_it() {
 
     let offered = offered(&published, &[], REPOSITORY, &held);
     assert!(offered.left_out.is_empty());
+    let entries: Vec<_> = offered.entries.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(entries, ["brainsty", "kanban-board"]);
     let index = index(&published, &held, "community", None).unwrap();
 
     let ids: Vec<_> = read(&index, &published, &held)
@@ -451,6 +453,31 @@ fn a_plugin_of_tistys_own_never_goes_in_the_index_nor_stops_it() {
         .map(|one| one.id)
         .collect();
     assert_eq!(ids, ["kanban-board"]);
+    assert_eq!(
+        crate::index(&published, &held, "community", Some(&index)),
+        None
+    );
+}
+
+#[test]
+fn with_no_key_of_the_officials_none_of_tistys_own_is_offered() {
+    let held = held(&MADE.first);
+    let own = case("brainsty", "1.0.0", "");
+    let approved = own.approved(Approved::ByOwner);
+    let seal = sealed(&own.bytes, &approved, &held, &signer("community")).unwrap();
+    let published = [Published {
+        name: "own.zip".to_owned(),
+        zip: own.bytes,
+        seal: Some(seal),
+    }];
+
+    let offered = offered(&published, &[], REPOSITORY, &held);
+
+    assert!(offered.entries.is_empty());
+    assert_eq!(
+        offered.left_out,
+        ["brainsty 1.0.0: the list of keys names none of the officials"]
+    );
 }
 
 #[test]

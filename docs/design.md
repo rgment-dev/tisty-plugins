@@ -81,8 +81,11 @@ Each step of a workflow is a script, so it also runs outside of one.
 - What signs with no one waiting, the index and the plugins of others, is in another
   environment. Each secret is named after its key, as everywhere else it is kept, so
   the job asks for the officials' and takes the community's when there is none.
-- Tisty takes every id of its own out of an index it reads. One in it would make the
-  index read back differ from the one signed, so none goes in.
+- They go in the index like any other, but only while the list names a key of the
+  officials: the community's signs with no one waiting, so it does not vouch for them.
+- A Tisty that takes its own ids out of an index would read back another than the one
+  signed. So what the Tisty in `tisty.commit` does not show is left out and told, and
+  goes in by itself once it does.
 
 ### Building
 
