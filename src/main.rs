@@ -80,6 +80,11 @@ fn published(folder: &str) -> Result<Vec<Published>, String> {
         let seal = PathBuf::from(seal_of(&zip.to_string_lossy()));
         let seal = seal.exists().then(|| read(&seal)).transpose()?;
         all.push(Published {
+            name: zip
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
             zip: read(&zip)?,
             seal,
         });
@@ -122,23 +127,22 @@ fn indexed(mut said: Said) -> Result<String, String> {
     let previous = said.option("--previous")?.map(read).transpose()?;
     let [folder, out] = said.rest()?;
     let packages = published(&folder)?;
-    let offered = index::offered(&packages, &withdrawn, &repository, &held)?;
-    for one in &offered.left_out {
-        eprintln!("::warning::left out of the index: {one}");
-    }
-    let count = offered.entries.len();
+    let mut offered = index::offered(&packages, &withdrawn, &repository, &held);
     let signed = index::signed(
-        offered.entries,
-        withdrawn,
+        &mut offered,
+        &withdrawn,
         previous.as_deref(),
         &packages,
         &held,
         &Signer::from_env()?,
-    )?;
-    match signed {
+    );
+    for one in &offered.left_out {
+        eprintln!("::warning::left out of the index: {one}");
+    }
+    match signed? {
         Some(bytes) => {
             write(&out, &bytes)?;
-            Ok(format!("signed, with {count} plugins"))
+            Ok(format!("signed, with {} plugins", offered.entries.len()))
         }
         None => Ok("unchanged".into()),
     }

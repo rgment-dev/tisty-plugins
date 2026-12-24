@@ -5,7 +5,7 @@ use semver::Version;
 use serde::Deserialize;
 use tisty_plugin::archive::{LIMITS, contents};
 use tisty_plugin::directory::{
-    self, Directory, Entry, Index, Reason, Release, Shown, Withdrawn, delivered, to_sign,
+    self, Directory, Entry, Fault, Index, Reason, Release, Shown, Withdrawn, delivered, to_sign,
 };
 use tisty_plugin::manifest::{Manifest, Permission};
 use tisty_plugin::package::{MANIFEST, sha256};
@@ -20,6 +20,7 @@ const EVERY: &str = "*";
 const MOST_VERSIONS: usize = 10;
 
 pub struct Published {
+    pub name: String,
     pub zip: Vec<u8>,
     pub seal: Option<Vec<u8>>,
 }
@@ -69,10 +70,17 @@ pub fn offered(
     withdrawn: &[Withdrawn],
     repository: &str,
     held: &Held,
-) -> Result<Offered, String> {
+) -> Offered {
     let mut plugins: BTreeMap<String, Vec<(Stated, &Published)>> = BTreeMap::new();
+    let mut offered = Offered::default();
     for one in published {
-        let said = stated(&one.zip)?;
+        let said = match stated(&one.zip) {
+            Ok(said) => said,
+            Err(why) => {
+                offered.left_out.push(format!("{}: {why}", one.name));
+                continue;
+            }
+        };
         if !reserved(&said.id) && !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
             plugins
                 .entry(said.id.clone())
@@ -80,7 +88,6 @@ pub fn offered(
                 .push((said, one));
         }
     }
-    let mut offered = Offered::default();
     for (id, mut each) in plugins {
         each.sort_by_key(|(said, _)| Reverse((said.version.pre.is_empty(), said.version.clone())));
         let mut entry: Option<Entry> = None;
@@ -106,7 +113,7 @@ pub fn offered(
         }
         offered.entries.extend(entry);
     }
-    Ok(offered)
+    offered
 }
 
 #[derive(Deserialize)]
@@ -160,7 +167,7 @@ fn shown(asked: &[Permission]) -> Vec<Shown> {
     shown
 }
 
-fn opened(bytes: &[u8], held: &Held) -> Result<Directory, String> {
+fn opened(bytes: &[u8], held: &Held) -> Result<Directory, Fault> {
     let here = directory::Held {
         roots: Some(&held.roots),
         keys: Some(&held.keys),
@@ -170,7 +177,24 @@ fn opened(bytes: &[u8], held: &Held) -> Result<Directory, String> {
     directory::read(bytes, &here)
         .directory
         .map(|(directory, _)| directory)
-        .map_err(|e| format!("the app would refuse it: {e:?}"))
+}
+
+fn refused(why: &Fault) -> String {
+    format!("the app would refuse it: {why:?}")
+}
+
+fn unshown(bytes: &[u8], directory: &Directory, held: &Held) -> Result<Vec<String>, String> {
+    let named = |id: &str| directory.entries.iter().any(|one| one.id == id);
+    match opened(bytes, held) {
+        Ok(shown) => Ok(directory
+            .entries
+            .iter()
+            .filter(|one| !shown.entries.contains(one))
+            .map(|one| one.id.clone())
+            .collect()),
+        Err(Fault::BadEntry(id)) if named(&id) => Ok(vec![id]),
+        Err(why) => Err(refused(&why)),
+    }
 }
 
 fn last(previous: Option<&[u8]>, held: &Held) -> Option<(Directory, Sealed)> {
@@ -180,40 +204,53 @@ fn last(previous: Option<&[u8]>, held: &Held) -> Option<(Directory, Sealed)> {
 }
 
 pub fn signed(
-    entries: Vec<Entry>,
-    withdrawn: Vec<Withdrawn>,
+    offered: &mut Offered,
+    withdrawn: &[Withdrawn],
     previous: Option<&[u8]>,
     published: &[Published],
     held: &Held,
     signer: &Signer,
 ) -> Result<Option<Vec<u8>>, String> {
     let last = last(previous, held);
-    if let Some((one, keys)) = &last
-        && one.entries == entries
-        && one.withdrawn == withdrawn
-        && *keys == held.list
-    {
-        return Ok(None);
+    loop {
+        if let Some((one, keys)) = &last
+            && one.entries == offered.entries
+            && one.withdrawn == withdrawn
+            && *keys == held.list
+        {
+            return Ok(None);
+        }
+        let directory = Directory {
+            issued: last
+                .as_ref()
+                .map_or(held.now, |(one, _)| held.now.max(one.issued + 1)),
+            entries: offered.entries.clone(),
+            withdrawn: withdrawn.to_vec(),
+        };
+        let body =
+            to_sign(held.community()?, &directory).ok_or("the index could not be written")?;
+        let index = Index {
+            keys: held.list.clone(),
+            directory: signer.sealed(body)?,
+        };
+        let bytes = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
+        let gone = unshown(&bytes, &directory, held)?;
+        if gone.is_empty() {
+            if read(&bytes, published, held)? != directory {
+                return Err("the app would not show all of it".into());
+            }
+            return Ok(Some(bytes));
+        }
+        offered.entries.retain(|one| !gone.contains(&one.id));
+        offered.left_out.extend(
+            gone.iter()
+                .map(|id| format!("{id}: the app would not show it")),
+        );
     }
-    let directory = Directory {
-        issued: last.map_or(held.now, |(one, _)| held.now.max(one.issued + 1)),
-        entries,
-        withdrawn,
-    };
-    let body = to_sign(held.community()?, &directory).ok_or("the index could not be written")?;
-    let index = Index {
-        keys: held.list.clone(),
-        directory: signer.sealed(body)?,
-    };
-    let bytes = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
-    if read(&bytes, published, held)? != directory {
-        return Err("the app would not show all of it".into());
-    }
-    Ok(Some(bytes))
 }
 
 pub fn read(bytes: &[u8], published: &[Published], held: &Held) -> Result<Directory, String> {
-    let directory = opened(bytes, held)?;
+    let directory = opened(bytes, held).map_err(|why| refused(&why))?;
     for entry in &directory.entries {
         for release in &entry.versions {
             let one = published

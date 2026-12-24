@@ -187,5 +187,7 @@ Each step of a workflow is a script, so it also runs outside of one.
   the index goes out before each package is sealed again.
 - An earlier index signed by another key, or dated far ahead, counts for nothing:
   a leaked key may have left it.
+- A package that can no longer be read, or that the app would not show, is left out
+  and told, and never the rest: the withdrawals go out with that same index.
 - A withdrawn release is hidden only once the index stopped naming it.
 - It is read back as the app reads it before it is published.
