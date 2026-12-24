@@ -19,7 +19,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.TISTY_PUBLISHING == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: signing
+    environment: community
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -51,8 +51,8 @@ jobs:
           if [ -n "$last" ]; then gh release download "$last" --dir last --pattern directory.json; fi
       - id: sign
         env:
-          TISTY_COMMUNITY_KEY: ${{ secrets.TISTY_COMMUNITY_KEY }}
-          TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
+          TISTY_SIGNING_KEY: ${{ secrets.TISTY_SIGNING_KEY }}
+          TISTY_SIGNING_PASSWORD: ${{ secrets.TISTY_SIGNING_PASSWORD }}
         run: |
           args=(--keys main/crates/tisty-plugin/keys --repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)
           [ -f last/directory.json ] && args+=(--previous last/directory.json)

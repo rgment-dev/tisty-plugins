@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
+import { OFFICIALS, placed, unapproved, unguarded } from "./officials.mjs";
 import { file, owner, proposed, proposing, resultAt, told, touched } from "./proposed.mjs";
 import { asked, askedOnce, elsewhere, estranged, folderOf, TISTY } from "./wanted.mjs";
 
-const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print } = process.env;
+const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
 const ASKED_FOR = new Set(["risky", "critical"]);
 const VERDICTS = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
@@ -12,6 +13,9 @@ const stop = (why) => {
   process.exit(1);
 };
 const line = (text, ...names) => Object.fromEntries(text.split(" ").map((word, at) => [names[at], word]));
+
+const open = unguarded();
+if (open) stop(open);
 
 const manifest = createHash("sha256").update(readFileSync(process.argv[2])).digest("hex");
 const last = told({ id, manifest, commit });
@@ -24,11 +28,12 @@ if (!merged) stop(`main of Tisty names no plugin ${account}/${id}`);
 const { sha, parents, before } = line(merged, "sha", "parents", "before");
 const one = proposed({ account, id }, sha);
 if (one.version !== version || one.commit !== commit || one.manifest !== manifest) stop("main of Tisty names another version by now: run that one");
-const why = elsewhere(one) || estranged(one);
+const { official, why: foreign } = placed(one);
+const why = foreign || elsewhere(one) || estranged(one);
 if (why) stop(why);
 
 const whose = parents === "1" ? owner(one, before) : "changed";
-const needed = ASKED_FOR.has(riskiest) || whose === "changed";
+const needed = official || ASKED_FOR.has(riskiest) || whose === "changed";
 if (!needed) {
   console.log(`ok ${riskiest} permissions, from ${whose === "new" ? "a new plugin" : "the repository and the account it had"}: no one has to approve it`);
   process.exit(0);
@@ -48,16 +53,22 @@ for (const name of ["manifest.json", "source.json"]) {
 
 const moderators = new Set(JSON.parse(readFileSync(new URL("../moderators.json", import.meta.url), "utf8")).map((it) => String(it.id)));
 const REVIEW = '.[] | "\\(.user.id) \\(.state) \\(.commit_id)"';
-const latest = new Map(
-  asked(`pulls/${pull.number}/reviews?per_page=100`, REVIEW, TISTY)
-    .map((text) => line(text, "who", "state", "commit"))
-    .filter((it) => VERDICTS.has(it.state))
-    .map((it) => [it.who, it]),
-);
-const said = [...latest.values()].filter((it) => moderators.has(it.who) && it.who !== pull.author);
-if (said.some((it) => it.state === "CHANGES_REQUESTED")) stop(`a moderator asked for changes in pull request ${pull.number}`);
-if (!said.some((it) => it.state === "APPROVED" && it.commit === pull.head)) {
-  stop(`no moderator approved the last commit of pull request ${pull.number}`);
+
+function unreviewed(its) {
+  const latest = new Map(
+    asked(`pulls/${pull.number}/reviews?per_page=100`, REVIEW, TISTY)
+      .map((text) => line(text, "who", "state", "commit"))
+      .filter((it) => VERDICTS.has(it.state))
+      .map((it) => [it.who, it]),
+  );
+  const said = [...latest.values()].filter((it) => moderators.has(it.who) && it.who !== pull.author);
+  if (said.some((it) => it.state === "CHANGES_REQUESTED")) return `a moderator asked for changes in pull request ${pull.number}`;
+  if (its || said.some((it) => it.state === "APPROVED" && it.commit === pull.head)) return "";
+  return `no moderator approved the last commit of pull request ${pull.number}`;
 }
-appendFileSync(process.env.GITHUB_OUTPUT, "approved=--approved\n");
-console.log(`ok a moderator approved pull request ${pull.number} at ${pull.head}`);
+
+const its = official && pull.author === String(OFFICIALS.accountId);
+const left = unreviewed(its) || (official ? unapproved({ run: GITHUB_RUN_ID, attempt: GITHUB_RUN_ATTEMPT, moderators }) : "");
+if (left) stop(left);
+appendFileSync(process.env.GITHUB_OUTPUT, `approved=${official ? "--official" : "--approved"}\n`);
+console.log(`ok a moderator approved ${official ? `this run in ${OFFICIALS.environment}` : `pull request ${pull.number} at ${pull.head}`}`);

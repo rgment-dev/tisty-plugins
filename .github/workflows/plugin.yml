@@ -34,6 +34,8 @@ jobs:
       repository: ${{ steps.resolve.outputs.repository }}
       repositoryId: ${{ steps.resolve.outputs.repositoryId }}
       path: ${{ steps.resolve.outputs.path }}
+      official: ${{ steps.resolve.outputs.official }}
+      environment: ${{ steps.resolve.outputs.environment }}
       manifest: ${{ steps.merged.outputs.manifest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,6 +81,7 @@ jobs:
       path: ${{ needs.resolve.outputs.path }}
       antivirus: true
       manifest: ${{ needs.resolve.outputs.manifest }}
+      official: ${{ needs.resolve.outputs.official == 'true' }}
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
@@ -87,7 +90,10 @@ jobs:
     if: vars.TISTY_PUBLISHING == 'on' && needs.check.outputs.tested == 'passed'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: signing
+    environment: ${{ needs.resolve.outputs.environment }}
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,8 +119,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/approved.mjs merged/manifest.json
       - env:
-          TISTY_COMMUNITY_KEY: ${{ secrets.TISTY_COMMUNITY_KEY }}
-          TISTY_COMMUNITY_PASSWORD: ${{ secrets.TISTY_COMMUNITY_PASSWORD }}
+          TISTY_SIGNING_KEY: ${{ secrets.TISTY_SIGNING_KEY }}
+          TISTY_SIGNING_PASSWORD: ${{ secrets.TISTY_SIGNING_PASSWORD }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.check.outputs.sha256 }}

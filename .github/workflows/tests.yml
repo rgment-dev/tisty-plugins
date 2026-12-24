@@ -37,11 +37,21 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - name: Tisty's own check, not the copy the repository brings
+        env:
+          ACCOUNT: ${{ github.repository_owner_id }}
         run: |
           rm -rf plugin/sdk
           cp -R tisty/templates/plugin/sdk plugin/sdk
           cd plugin
-          node sdk/check.mjs
+          own=$(node -p '
+            const said = (name) => JSON.parse(fs.readFileSync(name, "utf8"));
+            const [{ id }, rules] = [said("manifest.json"), said("sdk/rules.json")];
+            rules.reserved.includes(id) || id.startsWith(rules.reserved_prefix)')
+          if [ "$own" = true ] && [ "$ACCOUNT" = 10289498 ]; then
+            node sdk/check.mjs --official
+          else
+            node sdk/check.mjs
+          fi
 
   proof:
     name: proof

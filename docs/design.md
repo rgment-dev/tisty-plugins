@@ -19,10 +19,10 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `build.sh <tisty> <work> <package.tar>` | Builds it in a container |
 | `alike.sh <package.tar> <package.tar>` | Tells whether two builds left the same package |
 | `deps.mjs` | Reads what an install brings, before and after it |
-| `judge.sh <tisty> <source> <package.tar> <out>` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
+| `judge.sh <tisty> <source> <package.tar> <out> [--official]` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
 | `browser.mjs <tisty> <package> <told.json>` | Opens each page in Chromium under Tisty's isolation |
 | `tested.mjs` | Looks for the proof of its tests. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
-| `repeat.sh <tisty> <source> <work>` | Runs its tests here, in a container |
+| `repeat.sh <tisty> <source> <work> [--official]` | Runs its tests here, in a container |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
@@ -62,6 +62,25 @@ Each step of a workflow is a script, so it also runs outside of one.
 - A version carries no build metadata: it names a release and its file, and a `+`
   does not survive in an address. A prerelease may hold a `-v` and an id never
   holds a dot, so at most one place splits a tag into both.
+
+### Tisty's own plugins
+
+- Which ids are Tisty's says Tisty, at the commit in `tisty.commit`. Both the scripts
+  and the signer look, each on its own: if they did not agree, nothing is signed.
+- Whose they are says `officials.json`, by a number. `tests.yml` has it too, because
+  who calls it gets no other file of this repository, and a test holds both.
+- They are approved in the run that signs them. GitHub lets the job start with a yes,
+  and the job then reads who gave it: an environment that lost its reviewer, or that
+  GitHub made by itself, would let it start with none.
+- GitHub does not say which attempt of a run an approval was for, so only the first
+  one is signed.
+- The run waits for days if need be. So what was merged, whose the repository is and
+  the package's fingerprint are looked at after the approval and not before.
+- What signs with no one waiting, the index and the plugins of others, is in another
+  environment. The secrets have the same names in both, so a job never says which key
+  it takes.
+- Tisty takes every id of its own out of an index it reads. One in it would make the
+  index read back differ from the one signed, so none goes in.
 
 ### Building
 
@@ -129,8 +148,11 @@ Each step of a workflow is a script, so it also runs outside of one.
   passed by the same rules, unless that version was withdrawn.
 - minisign asks for the password at the terminal, so it is never written anywhere.
   A key with no password closes before reading one.
-- `--revoke community` takes back the key the list in force names, whose file may
-  be long gone.
+- `--revoke community` and `--revoke officials` take back the key the list in force
+  names, whose file may be long gone.
+- With no key of the officials in the list, the one of the community seals them.
+- A later day would make the key of the officials last more than its year, so it asks
+  for a new one too.
 
 ### The index
 

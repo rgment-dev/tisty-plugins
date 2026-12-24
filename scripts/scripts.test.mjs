@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -319,6 +319,10 @@ const run = (script, args, at, env = {}) =>
     env: { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(at, "output"), ...env },
   });
 const onUnix = { skip: process.platform === "win32" && "a script cannot stand for gh.exe on Windows" };
+const OFFICIALS = JSON.parse(readFileSync(here("officials.json"), "utf8"));
+const RESERVED = JSON.stringify({ reserved: ["tisty", "brainsty"], reserved_prefix: "tisty-" });
+const RULES_AT = "repos/rgment-dev/Tisty/contents/templates/plugin/sdk/rules.json";
+const HELD = [{ type: "update" }, { type: "deletion" }, { type: "non_fast_forward" }];
 
 test("the watch starts only the versions that were neither published nor tried", onUnix, () => {
   const tisty = write(join(scratch, "watched"), { ...community("fresh"), ...community("published"), ...community("tried") });
@@ -458,7 +462,7 @@ test("a run with a job on another machine proves nothing, and one tried again do
 
 test("nothing of the author's runs while there is a network", onUnix, () => {
   const lock = (version) => ({ packages: { "node_modules/playwright-core": { version, resolved: "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" } } });
-  const said = (name, version) => {
+  const said = (name, version, ...official) => {
     const at = write(join(scratch, name), {
       docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
       log: "",
@@ -469,7 +473,7 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
     chmodSync(join(at, "docker"), 0o755);
     const script = fileURLToPath(new URL("repeat.sh", import.meta.url));
     const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` };
-    const { status } = spawnSync("bash", [script, join(at, "tisty"), join(at, "source"), join(at, "work")], { encoding: "utf8", env });
+    const { status } = spawnSync("bash", [script, join(at, "tisty"), join(at, "source"), join(at, "work"), ...official], { encoding: "utf8", env });
     return { at, status, runs: readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean) };
   };
   const { at, status, runs } = said("repeated", "1.65.2");
@@ -481,6 +485,8 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
   assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
   assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
   assert.match(tests, /--network none .* node sdk\/check\.mjs$/);
+  const own = said("repeated-own", "1.65.2", "--official");
+  assert.match(own.runs[2], /--network none .* node sdk\/check\.mjs --official$/);
   for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
     const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
     assert.deepEqual([refused.status, refused.runs], [1, []]);
@@ -512,11 +518,14 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   const { commit, env } = remote("resolved-remote", "v1.0.0");
   const tisty = write(join(scratch, "resolved"), community("kanban", {}, { commit }));
   const named = { ...env, ID: "kanban", VERSION: "1.0.0", COMMIT: commit };
-  const theirs = { "repos/ana/kanban": ["7 55"] };
+  const theirs = { "repos/ana/kanban": ["7 55"], [RULES_AT]: [RESERVED] };
   const free = answering("gh-free", theirs);
   const said = run("resolve.mjs", [tisty], free, named);
   assert.equal(said.status, 0, said.stderr);
-  assert.equal(readFileSync(join(free, "output"), "utf8"), "account=ana\nrepository=ana/kanban\nrepositoryId=7\npath=.\n");
+  assert.equal(
+    readFileSync(join(free, "output"), "utf8"),
+    "account=ana\nrepository=ana/kanban\nrepositoryId=7\npath=.\nofficial=false\nenvironment=community\n",
+  );
   const why = (at, more) => run("resolve.mjs", [tisty], at, { ...named, ...more }).stderr;
   assert.match(why(free, { COMMIT }), /Tisty now names/);
   assert.match(why(free, { ID: "other" }), /names no plugin/);
@@ -524,10 +533,24 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   assert.match(why(taken), /published already/);
   assert.equal(run("resolve.mjs", [tisty], taken, { ...named, AGAIN: "true" }).status, 0);
   assert.match(why(free, { AGAIN: "true" }), /never published/);
-  assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8 55"] })), /is not the one its source.json names/);
-  assert.match(why(answering("gh-sold", { "repos/ana/kanban": ["7 56"] })), /is not of the account its source.json names/);
+  assert.match(why(answering("gh-other", { ...theirs, "repos/ana/kanban": ["8 55"] })), /is not the one its source.json names/);
+  assert.match(why(answering("gh-sold", { ...theirs, "repos/ana/kanban": ["7 56"] })), /is not of the account its source.json names/);
   const later = write(join(scratch, "resolved-later"), community("kanban", { version: "1.0.1" }, { commit }));
   assert.match(run("resolve.mjs", [later], free, { ...named, VERSION: "1.0.1" }).stderr, /the tag v1.0.1 .* does not name that commit/);
+});
+
+test("an id of Tisty's own is built only from the account of officials.json, and waits in its environment", onUnix, () => {
+  const { commit, env } = remote("reserved-remote", "v1.0.0");
+  const resolved = (name, id, accountId) => {
+    const tisty = write(join(scratch, name), community(id, {}, { commit, accountId }));
+    const at = answering(`gh-${name}`, { "repos/ana/kanban": [`7 ${accountId}`], [RULES_AT]: [RESERVED] });
+    const said = run("resolve.mjs", [tisty], at, { ...env, ID: id, VERSION: "1.0.0", COMMIT: commit });
+    return said.status === 0 ? readFileSync(join(at, "output"), "utf8") : `x ${said.stderr}`;
+  };
+  for (const [at, id] of ["brainsty", "tisty-board"].entries()) {
+    assert.match(resolved(`own-${at}`, id, OFFICIALS.accountId), /\nofficial=true\nenvironment=signing\n$/);
+    assert.match(resolved(`posing-${at}`, id, 55), /^x .*belongs to a plugin of Tisty/);
+  }
 });
 
 test("the author's manifest has to be the one proposed, byte by byte", onUnix, () => {
@@ -554,7 +577,13 @@ const body = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : un
 if (method !== "GET") log([method, args[2], body]);
 const answer = answers[method + " " + args[2].replace(/&created=.*/, "")];
 if (answer === undefined) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
-process.stdout.write(answer);
+if (typeof answer === "string") process.stdout.write(answer);
+else {
+  const picked = require("node:child_process").spawnSync("jq", ["-r", args[args.indexOf("--jq") + 1]], { input: JSON.stringify(answer), encoding: "utf8" });
+  process.stdout.write(picked.stdout);
+  process.stderr.write(picked.stderr);
+  process.exit(picked.status);
+}
 `,
     log: "",
   });
@@ -562,7 +591,8 @@ process.stdout.write(answer);
   return at;
 };
 const logged = (at) => readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-const contents = (name, ref) => `GET repos/rgment-dev/Tisty/contents/community-plugins/ana/kanban/${name}.json?ref=${ref}`;
+const contents = (name, ref, of = "ana/kanban") => `GET repos/rgment-dev/Tisty/contents/community-plugins/${of}/${name}.json?ref=${ref}`;
+const OWN_RULES = { [`GET ${RULES_AT}?ref=${rules()}`]: RESERVED };
 const TREE = "GET repos/rgment-dev/Tisty/git/trees/main:community-plugins?recursive=1";
 const TWICE = "ana\nana/kanban\neva\neva/kanban\n";
 const THEIRS = "GET repos/ana/kanban";
@@ -577,6 +607,7 @@ const opened = {
   [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 }),
   [TREE]: "ana\nana/kanban\n",
   [RUNS]: "",
+  ...OWN_RULES,
 };
 
 test("a proposal is checked once under each set of rules, and again when nothing answered", onUnix, () => {
@@ -638,6 +669,21 @@ test("a version that cannot be one is answered before anything of it is built", 
   assert.match(said("branch", {}, { HEAD: "main" }), /is not a whole commit/);
   assert.match(said("climb", {}, { ID: "../x" }), /is not an account and an id/);
   assert.match(said("climbing-account", {}, { ACCOUNT: ".." }), /is not an account and an id/);
+  assert.match(lower, /^official=false$/m);
+  const { commit, env: theirs } = remote("proposed-remote", "v1.1.0");
+  const reserved = (name, accountId) => {
+    const own = {
+      [contents("manifest", HEAD, "ana/tisty-board")]: MANIFEST.replace('"kanban"', '"tisty-board"'),
+      [contents("source", HEAD, "ana/tisty-board")]: JSON.stringify({ commit, repositoryId: 7, accountId }),
+      [THEIRS]: `7 ${accountId}\n`,
+      "GET repos/o/r/git/matching-refs/tags/tisty-board-v1.1.0": "",
+      "GET repos/o/r/git/matching-refs/tags/tisty-board-v": "",
+      [TREE]: "ana\nana/tisty-board\n",
+    };
+    return said(name, own, { ...theirs, ID: "tisty-board" });
+  };
+  assert.match(reserved("posing", 55), /official=true\nverdict=failed\nsaid=that id belongs to a plugin of Tisty/);
+  assert.match(reserved("own", OFFICIALS.accountId), /official=true\nverdict=\n/);
 });
 
 test("the result names what it judged, and a check that never told is not a pass", onUnix, () => {
@@ -688,50 +734,72 @@ test("the result names what it judged, and a check that never told is not a pass
   assert.deepEqual(first.log[1][2].parents, []);
 });
 
-test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
-  const [MERGED, BEFORE] = ["c".repeat(40), "d".repeat(40)];
-  const { commit, env: theirs } = remote("approved-remote", "v1.1.0");
-  const result = `GET repos/o/r/contents/${resultAt({ ...PROPOSED, commit })}?ref=results`;
-  const manifest = join(write(join(scratch, "approved"), { "manifest.json": MANIFEST }), "manifest.json");
-  const source = (repositoryId, accountId = 55) => JSON.stringify({ commit, repositoryId, accountId });
-  const REVIEWS = "GET repos/rgment-dev/Tisty/pulls/7/reviews?per_page=100";
-  const [mario] = JSON.parse(readFileSync(here("moderators.json"), "utf8"));
-  const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
+const [MERGED, BEFORE] = ["c".repeat(40), "d".repeat(40)];
+const [mario] = JSON.parse(readFileSync(here("moderators.json"), "utf8"));
+const REVIEWS = "GET repos/rgment-dev/Tisty/pulls/7/reviews?per_page=100";
+const MAIN_RULES = "GET repos/o/r/rules/branches/main?per_page=100";
+const ENVIRONMENT = "GET repos/o/r/environments/signing";
+const APPROVALS = "GET repos/o/r/actions/runs/900/approvals";
+const PULL_OF = `GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`;
+const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
+const reviewer = { type: "required_reviewers", reviewers: [{ type: "User", reviewer: { id: mario.id } }] };
+const asks = (more) => ({ [ENVIRONMENT]: { can_admins_bypass: false, protection_rules: [reviewer], ...more } });
+const yes = (more, path = APPROVALS) => ({ [path]: [{ state: "approved", user: { id: mario.id }, environments: [{ name: "signing" }], ...more }] });
+
+const signing = (name, { id = "kanban", accountId = 55, author = accountId } = {}) => {
+  const { commit, env: theirs } = remote(`${name}-remote`, "v1.1.0");
+  const of = `ana/${id}`;
+  const text = JSON.stringify({ id, version: "1.1.0", repository: "https://github.com/ana/kanban" });
+  const hash = createHash("sha256").update(text).digest("hex");
+  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit })}?ref=results`;
+  const manifest = join(write(join(scratch, name), { "manifest.json": text }), "manifest.json");
+  const source = (repositoryId, account = accountId, at = commit) => JSON.stringify({ commit: at, repositoryId, accountId: account });
+  const merged = `GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/${of}&per_page=1`;
+  const files = `${PULLS}/7/files?per_page=100`;
   const good = {
+    ...OWN_RULES,
     [result]: JSON.stringify({ verdict: "passed", print: "p" }),
-    "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/kanban&per_page=1": `${MERGED} 1 ${BEFORE}\n`,
-    [contents("manifest", MERGED)]: MANIFEST,
-    [contents("source", MERGED)]: source(7),
-    [contents("manifest", HEAD)]: MANIFEST,
-    [contents("source", HEAD)]: source(7),
-    [contents("source", BEFORE)]: source(7),
-    [TREE]: "ana\nana/kanban\n",
-    [THEIRS]: "7 55\n",
-    [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} 55\n`,
-    [`${PULLS}/7/files?per_page=100`]: opened[`${PULLS}/7/files?per_page=100`],
+    [merged]: `${MERGED} 1 ${BEFORE}\n`,
+    [contents("manifest", MERGED, of)]: text,
+    [contents("source", MERGED, of)]: source(7),
+    [contents("manifest", HEAD, of)]: text,
+    [contents("source", HEAD, of)]: source(7),
+    [contents("source", BEFORE, of)]: source(7),
+    [TREE]: `ana\n${of}\n`,
+    [THEIRS]: `7 ${accountId}\n`,
+    [PULL_OF]: `7 ${MERGED} ${HEAD} ${author}\n`,
+    [files]: `added community-plugins/${of}/manifest.json\nadded community-plugins/${of}/source.json\n`,
+    [MAIN_RULES]: HELD,
     ...reviews([mario.id, "APPROVED"]),
   };
   let count = 0;
-  const said = (more = {}, env = {}) => {
-    const at = gh(`approved-${(count += 1)}`, { ...good, ...more });
-    const it = run("approved.mjs", [manifest], at, { ...theirs, ACCOUNT: "ana", ID: "kanban", VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", ...env });
-    return it.status === 0 ? it.stdout : `x ${it.stderr}`;
+  const said = (more = {}, env = {}, script = "approved.mjs") => {
+    const at = gh(`${name}-${(count += 1)}`, { ...good, ...more });
+    const told = { ...theirs, ACCOUNT: "ana", ID: id, VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", GITHUB_RUN_ID: "900", GITHUB_RUN_ATTEMPT: "1" };
+    const it = run(script, [manifest], at, { ...told, ...env });
+    const out = existsSync(join(at, "output")) ? readFileSync(join(at, "output"), "utf8") : "";
+    return it.status === 0 ? `${out}${it.stdout}` : `x ${out}${it.stderr}`;
   };
+  return { said, source, of, text, result, merged, files };
+};
+
+test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
+  const { said, source, of, result, files } = signing("approved");
   const none = reviews();
-  const other = { [contents("source", BEFORE)]: source(8) };
-  assert.match(said(), /ok a moderator approved/);
-  assert.match(said(none, { CLASS: "medium" }), /no one has to approve it/);
+  const other = { [contents("source", BEFORE, of)]: source(8) };
+  assert.match(said(), /^approved=--approved\nok a moderator approved/);
+  assert.match(said(none, { CLASS: "medium" }), /^ok .*no one has to approve it/);
   assert.match(said(none), /x .*no moderator approved/);
   assert.match(said(none, { CLASS: "critical" }), /x .*no moderator approved/);
   assert.match(said({ ...none, ...other }, { CLASS: "minimal" }), /x .*no moderator approved/);
   assert.match(said(other, { CLASS: "minimal" }), /ok a moderator approved/);
-  const sold = { [contents("source", BEFORE)]: source(7, 54) };
+  const sold = { [contents("source", BEFORE, of)]: source(7, 54) };
   assert.match(said({ ...none, ...sold }, { CLASS: "minimal" }), /x .*no moderator approved/);
   assert.match(said(sold, { CLASS: "minimal" }), /ok a moderator approved/);
   assert.match(said({ [THEIRS]: "7 56\n" }), /x .*not of the account/);
   assert.match(said({ [TREE]: TWICE }), /x .*that id is in community-plugins\/eva\/ already/);
   const eva = "modified community-plugins/eva/kanban/manifest.json\n";
-  assert.match(said({ [`${PULLS}/7/files?per_page=100`]: eva }), /x .*did more than propose/);
+  assert.match(said({ [files]: eva }), /x .*did more than propose/);
   for (const wrong of [
     [[99, "APPROVED"]],
     [[mario.id, "APPROVED", COMMIT]],
@@ -742,15 +810,160 @@ test("what needs a moderator is not signed without one, on the very commit that 
   }
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "COMMENTED"])), /ok a moderator/);
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "CHANGES_REQUESTED"])), /x .*asked for changes/);
-  const by = (author) => ({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} ${author}\n` });
-  assert.match(said(by(mario.id)), /x .*no moderator approved/);
-  assert.match(said({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: "" }), /x .*no pull request/);
-  assert.match(said({ [contents("source", HEAD)]: source(9) }), /x .*is not the last one/);
-  assert.match(said({ [`${PULLS}/7/files?per_page=100`]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
+  assert.match(said({ [PULL_OF]: `7 ${MERGED} ${HEAD} ${mario.id}\n` }), /x .*no moderator approved/);
+  assert.match(said({ [PULL_OF]: "" }), /x .*no pull request/);
+  assert.match(said({ [contents("source", HEAD, of)]: source(9) }), /x .*is not the last one/);
+  assert.match(said({ [files]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
   assert.match(said({}, { PRINT: "q" }), /x .*is not the one checked/);
   assert.match(said({ [result]: undefined }), /x .*does not say it passed/);
   assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p" }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
   assert.match(said({}, { VERSION: "1.0.0" }), /x .*names another version/);
+});
+
+test("Tisty's own plugin is signed only with a moderator's yes in the run that signs it", onUnix, () => {
+  const { said } = signing("own", { id: "tisty-board", accountId: OFFICIALS.accountId });
+  const approved = { ...asks(), ...yes(), ...reviews() };
+  const minimal = { CLASS: "minimal" };
+  assert.match(said(approved, minimal), /^approved=--official\nok a moderator approved this run in signing/);
+  assert.match(said(approved), /^approved=--official\n/);
+  const refused = {
+    "no approval": [{ [APPROVALS]: [] }, /no moderator approved this run/],
+    "by no moderator": [yes({ user: { id: 55 } }), /no moderator approved this run/],
+    "in another environment": [yes({ environments: [{ name: "community" }] }), /no moderator approved this run/],
+    rejected: [yes({ state: "rejected" }), /no moderator approved this run/],
+    "in another run": [{ [APPROVALS]: [], ...yes({}, "GET repos/o/r/actions/runs/899/approvals") }, /no moderator approved this run/],
+    "no environment": [{ [ENVIRONMENT]: undefined }, /HTTP 404/],
+    "no protection": [asks({ protection_rules: [] }), /asks nobody to approve/],
+    "no reviewers": [asks({ protection_rules: [{ type: "wait_timer", wait_timer: 5 }] }), /asks nobody to approve/],
+    "administrators pass": [asks({ can_admins_bypass: true }), /lets its administrators pass/],
+    "bypass not told": [asks({ can_admins_bypass: undefined }), /lets its administrators pass/],
+  };
+  for (const [which, [more, why]] of Object.entries(refused)) {
+    const came = said({ ...approved, ...more }, minimal);
+    assert.match(came, why, which);
+    assert.doesNotMatch(came, /approved=/, which);
+    assert.match(came, /^x /, which);
+  }
+  for (const attempt of ["2", ""]) assert.match(said(approved, { GITHUB_RUN_ATTEMPT: attempt }), /x .*only the first one of a run/);
+  assert.match(said({ ...approved, [THEIRS]: "7 56\n" }), /x .*not of the account/);
+  assert.match(said(approved, { PRINT: "q" }), /x .*is not the one checked/);
+});
+
+test("main of Tisty has to name, after the yes, what was checked", onUnix, () => {
+  const { said, source, of, text } = signing("moved", { id: "brainsty", accountId: OFFICIALS.accountId });
+  const approved = { ...asks(), ...yes() };
+  const merged = (more) => ({ [contents("manifest", MERGED, of)]: JSON.stringify({ ...JSON.parse(text), ...more }) });
+  assert.match(said(approved), /^approved=--official\n/);
+  for (const more of [
+    merged({ version: "1.2.0" }),
+    merged({ description: "another" }),
+    { [contents("source", MERGED, of)]: source(7, OFFICIALS.accountId, "e".repeat(40)) },
+  ]) {
+    assert.match(said({ ...approved, ...more }), /x .*names another version/);
+  }
+});
+
+test("an id of Tisty's own from another account is refused even with a moderator's yes", onUnix, () => {
+  const { said } = signing("posing", { id: "brainsty" });
+  const came = said({ ...asks(), ...yes() });
+  assert.match(came, /x .*belongs to a plugin of Tisty/);
+  assert.doesNotMatch(came, /approved=/);
+});
+
+test("what someone else proposes for Tisty waits for both approvals", onUnix, () => {
+  const { said } = signing("theirs", { id: "brainsty", accountId: OFFICIALS.accountId, author: 55 });
+  const approved = { ...asks(), ...yes() };
+  assert.match(said(approved), /^approved=--official\n/);
+  assert.match(said({ ...approved, ...reviews() }), /x .*no moderator approved the last commit/);
+  assert.match(said({ ...approved, [APPROVALS]: [] }), /x .*no moderator approved this run/);
+  assert.match(said({ ...approved, ...reviews([mario.id, "CHANGES_REQUESTED"]) }), /x .*asked for changes/);
+});
+
+test("a moderator's changes stop Tisty's own plugin even when its owner proposed it", onUnix, () => {
+  const { said } = signing("changes", { id: "brainsty", accountId: OFFICIALS.accountId });
+  const copy = write(join(scratch, "two-moderators"), {
+    "moderators.json": [mario, { login: "eva", id: 77 }],
+    "officials.json": OFFICIALS,
+    "tisty.commit": rules(),
+  });
+  cpSync(here("scripts"), join(copy, "scripts"), { recursive: true });
+  const script = pathToFileURL(join(copy, "scripts/approved.mjs"));
+  const approved = { ...asks(), ...yes() };
+  assert.match(said({ ...approved, ...reviews() }, {}, script), /^approved=--official\n/);
+  assert.match(said({ ...approved, ...reviews([77, "CHANGES_REQUESTED"]) }, {}, script), /x .*asked for changes/);
+});
+
+test("the yes in signing is no yes for a community plugin of that account", onUnix, () => {
+  const { said } = signing("neighbour", { accountId: OFFICIALS.accountId });
+  assert.match(said({ ...asks(), ...yes(), ...reviews() }), /x .*no moderator approved the last commit/);
+  assert.match(said({ ...asks(), ...yes() }), /x .*no moderator approved the last commit/);
+});
+
+test("nothing of a main that its rules do not hold is signed", onUnix, () => {
+  const community = signing("loose");
+  const own = signing("loose-own", { id: "brainsty", accountId: OFFICIALS.accountId });
+  for (const { type } of HELD) {
+    const loose = { [MAIN_RULES]: HELD.filter((one) => one.type !== type) };
+    for (const came of [community.said(loose), own.said({ ...asks(), ...yes(), ...loose })]) {
+      assert.match(came, new RegExp(`^x .*not held by its rules \\(${type}\\)`), type);
+      assert.doesNotMatch(came, /approved=/);
+    }
+  }
+});
+
+const jobsOf = (name) =>
+  Object.fromEntries(
+    readFileSync(here(`.github/workflows/${name}`), "utf8")
+      .replaceAll("\r", "")
+      .split(/^jobs:$/m)[1]
+      .split(/^  (?=[\w-]+:$)/m)
+      .slice(1)
+      .map((job) => [job.split(":")[0], job]),
+  );
+
+test("the signing secrets reach only the jobs that sign, each in its environment", () => {
+  const reaching = [];
+  for (const name of readdirSync(here(".github/workflows"))) {
+    assert.doesNotMatch(readFileSync(here(`.github/workflows/${name}`), "utf8"), /secrets: inherit|TISTY_COMMUNITY_/, name);
+    for (const [job, text] of Object.entries(jobsOf(name))) {
+      if (/TISTY_SIGNING|^ {4}environment:/m.test(text)) reaching.push(`${name} ${job}`);
+    }
+  }
+  assert.deepEqual(reaching.sort(), ["index.yml sign", "plugin.yml sign"]);
+  assert.match(jobsOf("index.yml").sign, /^ {4}environment: community$/m);
+  assert.doesNotMatch(jobsOf("index.yml").sign, /environment:.*signing/);
+  const { resolve, sign } = jobsOf("plugin.yml");
+  assert.match(sign, /^ {4}environment: \$\{\{ needs\.resolve\.outputs\.environment \}\}$/m);
+  assert.match(resolve, /^ {6}environment: \$\{\{ steps\.resolve\.outputs\.environment \}\}$/m);
+});
+
+const testsStep = () => {
+  const text = readFileSync(here(".github/workflows/tests.yml"), "utf8").replaceAll("\r", "");
+  return text.slice(text.indexOf("          rm -rf plugin/sdk"), text.indexOf("  proof:")).replaceAll(/^ {10}/gm, "");
+};
+
+test("tests.yml knows the account of officials.json", () => {
+  assert.equal(/\[ "\$ACCOUNT" = (\d+) \]/.exec(testsStep())[1], String(OFFICIALS.accountId));
+});
+
+test("a repository's tests run as Tisty's own only for a reserved id of that account", onUnix, () => {
+  let count = 0;
+  const ran = (id, account) => {
+    const at = write(join(scratch, `tests-step-${(count += 1)}`), {
+      "tisty/templates/plugin/sdk/rules.json": RESERVED,
+      "tisty/templates/plugin/sdk/check.mjs": 'console.log(`ran${process.argv.slice(2).map((one) => ` ${one}`).join("")}`);\n',
+      "plugin/manifest.json": { id },
+      "plugin/sdk/check.mjs": "the author's",
+    });
+    const said = spawnSync("bash", ["-e", "-c", testsStep()], { cwd: at, encoding: "utf8", env: { ...process.env, ACCOUNT: String(account) } });
+    assert.equal(said.status, 0, said.stderr);
+    return said.stdout;
+  };
+  for (const id of ["brainsty", "tisty-board"]) {
+    assert.equal(ran(id, OFFICIALS.accountId), "ran --official\n");
+    assert.equal(ran(id, 55), "ran\n");
+  }
+  assert.equal(ran("kanban", OFFICIALS.accountId), "ran\n");
 });
 
 test("a package that comes out different each time is told before it is merged", onUnix, () => {

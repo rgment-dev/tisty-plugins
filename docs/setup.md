@@ -1,96 +1,138 @@
 # Setting it up
 
 For the owner of the repository. Follow it in order: nothing is published until
-the last step.
+the last step, and each step rests on the ones before it.
 
-## 1. The keys
+## 1. The repository
 
-Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind. There
-are three:
+First of all, because whoever changes `main` changes what gets signed, and some
+jobs here hold a token that can write. A plugin is not signed while `main` is not
+held.
+
+1. *Settings › Rules › Rulesets › New branch ruleset*, for `main`, *Active*:
+   - *Restrict updates*, *Restrict deletions* and *Block force pushes*. The signer
+     looks for these three and stops without them.
+   - *Require signed commits*.
+   - *Bypass list*: *Repository admin*, which is you alone. It lets you merge.
+2. *New tag ruleset*, for `*`: *Restrict updates*, *Restrict deletions* and *Block
+   force pushes*, since a tag is what says a version was already published. Leave
+   the branch `results` out of both: a job writes there.
+3. See that the first one holds. It has to name `update`, `deletion` and
+   `non_fast_forward`:
+
+   ```sh
+   gh api repos/rgment-dev/tisty-plugins/rules/branches/main --jq '.[].type'
+   ```
+
+4. *Settings › Actions › General*: allow only actions of GitHub and
+   `google/osv-scanner-action@*`, require them pinned to a full commit, set
+   *Workflow permissions* to read only, and leave *Allow GitHub Actions to create
+   and approve pull requests* off.
+5. *Settings › General*:
+   - *Pull requests*: *Collaborators only*, since the code comes in by them. A
+     public repository can still be forked, and that is harmless: a fork has no
+     secret, no environment and no release of this one.
+   - *Issues*, *Discussions*, *Projects* and *Wiki* off.
+   - *Releases*: immutable releases **off**. Withdrawing a plugin turns its release
+     back into a draft, which an immutable one may not allow.
+6. *Settings › Advanced Security*: private vulnerability reporting, secret scanning
+   and push protection on.
+7. *Settings › Collaborators*: nobody.
+
+## 2. The environments
+
+*Settings › Environments › New environment*, two of them. Make both before any key:
+GitHub makes one with no protection for a job that names one that is not there.
+
+| | `signing` | `community` |
+| :-- | :-- | :-- |
+| What signs in it | Tisty's own plugins | The index and the plugins of others |
+| *Required reviewers* | You | None: it goes out by itself |
+| *Prevent self-review* | Off, or you could not approve what you publish | |
+| *Allow administrators to bypass configured protection rules* | Off | Off |
+| *Deployment branches and tags* | *Selected branches and tags*, `main` | The same |
+
+A job reaches the secrets of the one environment it names, so what runs in
+`community` never sees what is in `signing`.
+
+To see that `signing` holds, this has to say `false`, and your number after it:
+
+```sh
+gh api repos/rgment-dev/tisty-plugins/environments/signing --jq '.can_admins_bypass, .protection_rules[].reviewers[]?.reviewer.id'
+```
+
+## 3. The keys
+
+Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind:
 
 | Key | What it signs | Where its secret half lives | If it is lost | If it leaks |
 | :-- | :-- | :-- | :-- | :-- |
 | `main` | The list of keys | Your password manager, never GitHub | Sign with `spare` | A new version of Tisty with new roots |
 | `spare` | The same | Another place, away from the first | Change it in the next version of Tisty | The same |
-| `community` | The index and each community plugin | The `signing` environment, below | [Change it](#the-key-runs-out) | [Take it back](#a-key-that-leaked) |
+| `community` | The index and each community plugin | The `community` environment | [Change it](#the-keys-run-out) | [Take it back](#a-key-that-leaked) |
+| `officials` | Tisty's own plugins | The `signing` environment | The same | The same |
 
-Tisty's own plugins need none: each version of Tisty takes only the copies it was
-built with.
+**You choose whether there is an `officials`.** With one, a stolen `community` seals
+no plugin of Tisty's own. Without it, leave its name out of the commands below and
+`community` seals them too. Which one it is, the list of keys says and no code does,
+so you can add it later.
 
 You need [minisign](https://jedisct1.github.io/minisign/) 2, and Rust. On your
 own computer, from a clone of this repository and in a folder outside any
 repository and outside anything that syncs:
 
 ```sh
-cargo run --release --locked -- new-keys <folder> main spare community
+cargo run --release --locked -- new-keys <folder> main spare community officials
 ```
 
 It asks for a password for each key, twice, and leaves two files for each:
 `<name>.secret`, and `<name>.pub`, which is public.
 
 Then, in a clone of Tisty, write the two roots and sign the first list. The day
-is the last one the community's key holds, a year away at most.
+is the last one the keys hold, a year away at most.
 
 ```sh
 cargo run --release --locked -- roots <folder> <tisty>/crates/tisty-plugin/keys
-cargo run --release --locked -- list <folder> <tisty>/crates/tisty-plugin/keys --community community --until <day>
+cargo run --release --locked -- list <folder> <tisty>/crates/tisty-plugin/keys --community community --officials officials --until <day>
 ```
 
 Merge both files in Tisty: they are public. Tisty is built with them, and this
 repository reads the list from its `main`.
 
-Keep `main.secret` and `spare.secret`, with their passwords, where the table says,
-and see that you can read them back before you delete the folder.
+## 4. The secrets
 
-## 2. The signing environment
+*Settings › Environments*, and in each one *Environment secrets*. They have the same
+names in both, and never go in the secrets of the repository, where any job could
+read them:
 
-*Settings › Environments › New environment*, called `signing`:
+| Secret | In `community` | In `signing` |
+| :-- | :-- | :-- |
+| `TISTY_SIGNING_KEY` | The whole of `community.secret` | The whole of `officials.secret`, or of `community.secret` without one |
+| `TISTY_SIGNING_PASSWORD` | Its password | Its password |
 
-- *Required reviewers*: none. The approval is the pull request in Tisty.
-- *Allow administrators to bypass configured protection rules*: off.
-- *Deployment branches and tags*: *Selected branches and tags*, `main`.
-- *Environment secrets*, two of them:
+Keep `main.secret` and `spare.secret`, with their passwords, where the table of the
+keys says, and see that you can read them back before you delete the folder.
 
-| Secret | What it takes |
-| :-- | :-- |
-| `TISTY_COMMUNITY_KEY` | The whole of `community.secret` |
-| `TISTY_COMMUNITY_PASSWORD` | Its password |
-
-They are secrets of the environment and not of the repository, so no other job
-can read them.
-
-## 3. The moderators
+## 5. Who approves
 
 `moderators.json` names who may approve a plugin with a risky or critical
-permission, or one that changes repository or account, by the number GitHub gives each
-account. A name can change hands and a number cannot:
+permission, or one that changes repository or account, by the number GitHub gives
+each account. A name can change hands and a number cannot:
 `gh api users/<name> --jq .id`. Nobody approves a pull request of their own, so
-while there is one moderator, that person's plugins with such permissions wait
-for another.
+while there is one moderator, a community plugin of that person with such
+permissions waits for another.
 
-## 4. The repository
+**Tisty's own plugins are approved when they are signed.** Those are the ones whose
+id Tisty keeps for itself, from a repository of the account in `officials.json`. Each
+version waits in *Actions* for a *Review deployments › signing › Approve* by one of
+`moderators.json`, whatever it asks for. Before you approve, see in the summary of
+that run which version it is and what it asks for. Every other check is the same as
+for anyone, and if someone else proposed it, a moderator approves the pull request too.
 
-- *General › Features › Pull requests*: off. If you want to open your own,
-  choose *Collaborators only* instead. A public repository can still be forked,
-  and that is harmless: a fork has no secret, no environment and no release of
-  this one.
-- *General › Features*: Issues, Discussions, Projects and Wiki off.
-- *General › Releases*: immutable releases **off**. Withdrawing a plugin turns
-  its release back into a draft, which an immutable one may not allow.
-- *Actions › General*: allow only actions of GitHub and
-  `google/osv-scanner-action@*`, require them pinned to a full commit, set
-  *Workflow permissions* to read only, and leave *Allow GitHub Actions to create
-  and approve pull requests* off.
-- *Rules › Rulesets*, for `main`: restrict updates, with you alone in the bypass
-  list, block force pushes and deletion, and require signed commits. Some jobs can
-  write releases, and this keeps them from changing the signer. The branch
-  `results` stays out of it, since a job writes there. Another for tags `*`: block updates and deletion, since a tag
-  is what says a version was already published.
-- *Advanced Security*: private vulnerability reporting, secret scanning and push
-  protection on.
-- *Collaborators*: nobody.
+If a run fails after your approval, start *Publish a plugin* again instead of running
+its jobs again: only the first attempt of a run is signed.
 
-## 5. The antivirus
+## 6. The antivirus
 
 A community plugin is not published until an antivirus reads it.
 
@@ -117,14 +159,19 @@ sends the finished package reads it, and that job runs nothing of the plugin's.
 [socket.dev](https://socket.dev) has one API token, which is enough, and there is
 nothing to do with it until a check here uses it.
 
-## 6. Checking proposals
+## 7. The tests plugins bring
+
+Nothing is published until `testers.json` names a commit of `tests.yml`: follow
+[The first time](#the-tests-plugins-call), below.
+
+## 8. Checking proposals
 
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_CHECKING` with the value `on`. From then on each pull request of Tisty
 that proposes a plugin is checked, and its result goes to the branch `results`,
 which the first one makes. Nothing is signed or published by it.
 
-## 7. Rehearsing a withdrawal
+## 9. Rehearsing a withdrawal
 
 Withdrawing rests on GitHub turning a published release back into a draft and no
 longer serving its files. Its documentation does not say so in full, so see it
@@ -139,7 +186,7 @@ curl -sIL https://github.com/rgment-dev/tisty-plugins/releases/download/rehearsa
 The last line has to end in 404. If it does not, do not go on: a withdrawn
 package could still be downloaded. Delete the draft when you are done.
 
-## 8. Turning it on
+## 10. Turning it on
 
 First, `testers.json` has to name the commit of `main` that last changed `tests.yml`,
 once it is merged, since with none no plugin is published:
@@ -170,6 +217,8 @@ cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tist
 - **Withdraw a plugin:** add it to `withdrawn.json` on `main`, and take its
   manifest out of Tisty. The index runs by itself, and ends in red if it was
   asked to withdraw something that was never published.
+- **Move one of Tisty's own plugins to another account:** put its number in
+  `officials.json` and in `.github/workflows/tests.yml`.
 - **Take newer rules from Tisty:** put the commit in `tisty.commit`, in
   `Cargo.toml` and in `.github/workflows/tests.yml`, run
   `cargo update -p tisty-plugin`, and let the trial pass. Then
@@ -208,31 +257,38 @@ run it again, and see that this ends well:
 REPOSITORY=<owner>/<name> REPOSITORY_ID=<its number> COMMIT=<the commit> node scripts/tested.mjs
 ```
 
-### The key runs out
+### The keys run out
 
-It lasts a year at most, and to go on is to change it. From 60 days before, each
+They last a year at most, and to go on is to change them. From 60 days before, each
 run of the index warns of it. Past its day nothing is published nor installed from
 the explorer; what is installed goes on.
 
 1. `new-keys <folder> community-2028`, and with a root's file back in the folder,
-   `list <folder> <keys folder> --community community-2028 --until <day>`.
+   `list <folder> <keys folder> --community community-2028 --until <day>`. If the
+   list names a key of the officials, make and name a new one too, with
+   `--officials officials-2028`.
 2. Merge the new `list.json` in Tisty, and [hand it out](#handing-a-list-out).
-3. Replace the two secrets of `signing`, and run *Index*.
-4. *Seal again* each plugin, below. Until then the explorer leaves it out.
+3. Replace the two secrets of `community`, and those of `signing`, and run *Index*.
+4. *Seal again* each plugin, below. Until then the explorer leaves it out, and no
+   build of Tisty takes in one of its own.
 
 ### A key that leaked
 
-1. Turn `TISTY_PUBLISHING` off, and delete the two secrets of `signing`.
+1. Turn `TISTY_PUBLISHING` off, and delete the two secrets of its environment, or
+   of both if the same key was in both.
 2. Put a root's file back in a folder, make a new key and sign a list that takes
    the old one back:
    `list <folder> <keys folder> --revoke community --community <new> --until <day>`.
    There `community` after `--revoke` is the key the list in force names, so its
-   file is not needed. With no new key at hand, `--revoke community` alone: nobody
-   signs until there is one, and what matters first is that the old one stops.
+   file is not needed. For the key of the officials it is `--revoke officials
+   --officials <new>`, with `--community` and `--until` left out. The key that did
+   not leak stays as long as `<day>` is no later than before. With no new key at
+   hand, `--revoke community` alone: nobody signs until there is one, and what
+   matters first is that the old one stops.
 3. Merge that `list.json` in Tisty, and [hand it out](#handing-a-list-out).
-4. Put the new key in `signing`, turn `TISTY_PUBLISHING` on and run *Index*. It
+4. Put the new key in its environment, turn `TISTY_PUBLISHING` on and run *Index*. It
    goes out at once, without the plugins the old key sealed.
-5. *Seal again* each plugin.
+5. *Seal again* each plugin that key sealed.
 6. Look at the releases and at `results` for anything you do not recognise.
 
 ### Handing a list out

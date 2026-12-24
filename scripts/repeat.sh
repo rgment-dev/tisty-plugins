@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-tisty=$1 source=$2 work=$3
+tisty=$1 source=$2 work=$3 official=${4:-}
 
 "$here/lay.sh" "$source" "$work"
 work=$(cd "$work" && pwd)
@@ -25,4 +25,4 @@ contained() {
 }
 contained bridge "$work/plugin" npm ci --ignore-scripts --no-audit --no-fund
 contained bridge "$work/empty" npx --yes "playwright-core@$playwright" install chromium
-contained none "$work/plugin" env npm_config_offline=true node sdk/check.mjs
+contained none "$work/plugin" env npm_config_offline=true node sdk/check.mjs $official

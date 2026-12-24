@@ -24,6 +24,10 @@ on:
       manifest:
         required: false
         type: string
+      official:
+        description: Whether it is one of Tisty's own
+        required: false
+        type: boolean
     secrets:
       VIRUSTOTAL_KEY:
         required: false
@@ -117,12 +121,13 @@ jobs:
           scripts/same.sh "$SOURCE/manifest.json" "$MANIFEST" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: judge
         env:
+          OFFICIAL: ${{ inputs.official && '--official' || '' }}
           SOURCE: plugin/${{ inputs.path }}
         run: |
           set -o pipefail
           echo '```text' >>"$GITHUB_STEP_SUMMARY"
           trap 'echo "\`\`\`" >>"$GITHUB_STEP_SUMMARY"' EXIT
-          scripts/judge.sh tisty "$SOURCE" built/package.tar checked 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/judge.sh tisty "$SOURCE" built/package.tar checked $OFFICIAL 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           for fact in sha256 class print size; do
             echo "$fact=$(jq -r ".$fact" checked/facts.json)" >>"$GITHUB_OUTPUT"
           done
@@ -169,8 +174,9 @@ jobs:
           path: plugin
           persist-credentials: false
       - env:
+          OFFICIAL: ${{ inputs.official && '--official' || '' }}
           SOURCE: plugin/${{ inputs.path }}
-        run: scripts/repeat.sh tisty "$SOURCE" work
+        run: scripts/repeat.sh tisty "$SOURCE" work $OFFICIAL
 
   browser:
     needs: rules

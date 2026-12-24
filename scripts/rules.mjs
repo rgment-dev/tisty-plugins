@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { asking } from "./asking.mjs";
 
 const [tisty, source, built, out] = process.argv.slice(2, 6).map((one) => resolve(one));
+const official = process.argv.slice(6).filter((one) => one === "--official");
 const from = (path) => import(pathToFileURL(join(tisty, path)));
 const { atOdds, misplaced, named, unmatched } = await from("templates/plugin/sdk/check.mjs");
 const { amissIn, sourcesOf, unsaid } = await from("templates/plugin/sdk/deps.mjs");
@@ -38,7 +39,7 @@ step(
 
 const judged = spawnSync(
   "cargo",
-  ["run", "-q", "--locked", "-p", "tisty-check-plugin", "--", built],
+  ["run", "-q", "--locked", "-p", "tisty-check-plugin", "--", built, ...official],
   { cwd: tisty, encoding: "utf8", maxBuffer: 64 << 20 },
 );
 if (!step("Tisty takes the package", judged.status === 0 ? [] : [judged.stderr.trim() || String(judged.error)])) done();

@@ -36,8 +36,15 @@ You will get an acknowledgement within 48 hours.
 - **The key here can be taken back.** A root that is never kept on GitHub signs
   the list of keys Tisty goes by: which one signs, until when and which leaked.
   Tisty is built with two roots, one of them a spare.
-- **The key here only reaches the community's plugins.** Tisty never takes from
-  it one under a name of Tisty's own, nor one that may change Tisty itself.
+- **An installed Tisty takes no plugin of Tisty's own from here.** It refuses a seal
+  over one of its ids, whoever signed it. Only a build of Tisty reads one, and it
+  names the exact package it takes.
+- **Tisty's own plugins are signed apart.** In an environment that asks a person for
+  each version, which no other job reaches, and with a key of their own if the list
+  names one. The approval is read again from GitHub before signing, and with none, or
+  if it cannot be read, nothing is signed.
+- **Nothing is signed while `main` is not held.** The signer asks GitHub whether its
+  rules stop others from changing this repository.
 - **A plugin stays its author's.** Its repository is held by the number GitHub
   gives it, its author by the one of their account and each version by its tag.
   Passing either to another needs a moderator.
@@ -56,7 +63,9 @@ You will get an acknowledgement within 48 hours.
 - **A dependency of the signer, or an action it is built with.** They are pinned
   and few, and they are trusted.
 - **Someone who can push here.** They could change what gets signed. Only the
-  owner can, and the environment that holds the key answers only to `main`.
+  owner can, and the environments that hold the keys answer only to `main`.
+- **The owner's account, if it is stolen.** It approves, changes the code and reaches
+  the keys on GitHub. What is left is a root, which is not there and takes them back.
 - **A key that leaked, on a Tisty that asks for nothing.** A new list reaches it
   with its daily look for a version, or when the person refreshes the explorer.
   One with that look turned off, or from the Microsoft Store while its catalog

@@ -39,7 +39,8 @@ can propose a change to this one, and neither holds a token of the other.
 5. **It is held to its approval.** One that asks for a risky or critical
    permission, or that comes from another repository or another account than
    before, is signed only if a moderator approved the last commit of the pull request that was merged.
-   `moderators.json` names them. That pull request is the only approval there is.
+   `moderators.json` names them. That pull request is the only approval there is,
+   but for [Tisty's own plugins](#tistys-own-plugins).
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
    merged, and judges it once more as Tisty does when it installs one. The seal
@@ -60,6 +61,19 @@ to be the one of the tag `v<version>` there, and GitHub has to say both numbers
 of that repository, so nobody takes a name that was left free. A plugin that
 moves to another repository always waits for a moderator, and so does one whose
 repository passes to another account.
+
+### Tisty's own plugins
+
+They have a repository each and come out here like any other, held to the same
+checks. What is theirs alone:
+
+- **Who.** Their ids are those Tisty keeps for itself. One is signed only if GitHub
+  says that its repository is of the account in [`officials.json`](officials.json),
+  and is refused to anyone else.
+- **The approval.** Every version waits for a moderator in the run that signs it,
+  whatever it asks for, since nobody approves a pull request of their own.
+- **Where they are.** In their release and not in the index, for now. Each version of
+  Tisty takes in the one it names, by its SHA-256 and its seal.
 
 ### The proof of its tests
 
@@ -152,6 +166,8 @@ computer that already has it.
   cannot disagree on a format.
 - `scripts/`: each step a workflow takes, so it also runs outside of one.
 - `testers.json`: the commits of `tests` whose proof is taken.
+- `officials.json`: whose account Tisty's own plugins are of, and the environment they
+  are signed in.
 - `.github/workflows/`: `tests` is the one a plugin's repository calls, `proposals` finds what is proposed and `proposal` checks
   one, `watch` finds what was merged, `plugin` publishes one version, `check` is
   what both are held to, `index` signs the index and withdraws, and `trial` runs
