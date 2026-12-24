@@ -171,6 +171,8 @@ Each step of a workflow is a script, so it also runs outside of one.
   the job that signs writes it down, and it is kept before the release is made.
 - It is kept once: a file that is there already and says something else stops the job.
   No id starts with `_`, so none of its files is taken for a result.
+- `withdrawn.json` is read again from `main` right before signing, since a run may have
+  waited for days.
 
 ### The index
 

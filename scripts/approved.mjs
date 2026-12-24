@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { approvedRun, OFFICIALS, placed, unguarded } from "./officials.mjs";
 import { file, owner, proposed, proposing, resultAt, told, touched } from "./proposed.mjs";
-import { asked, askedOnce, elsewhere, estranged, folderOf, TISTY } from "./wanted.mjs";
+import { asked, askedOnce, elsewhere, estranged, folderOf, isWithdrawn, TISTY } from "./wanted.mjs";
 
-const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
+const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
 const ASKED_FOR = new Set(["risky", "critical"]);
 const VERDICTS = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
@@ -40,6 +40,9 @@ const pull = asked(`commits/${sha}/pulls`, PULL, TISTY)
   .find((it) => it.merge === sha);
 
 function signing(flag, by, said) {
+  const now = file(GITHUB_REPOSITORY, "withdrawn.json", "main");
+  if (now === null) stop("main of this repository has no withdrawn.json");
+  if (isWithdrawn(one, JSON.parse(now))) stop(`${id} ${version} was withdrawn`);
   const proposal = pull ? { number: Number(pull.number), author: Number(pull.author), head: pull.head, merge: sha } : { merge: sha };
   writeFileSync(process.argv[3], JSON.stringify({ proposal, approvals: by }));
   appendFileSync(process.env.GITHUB_OUTPUT, `approved=${flag}\n`);

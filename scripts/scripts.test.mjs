@@ -999,6 +999,19 @@ test("what is signed keeps which pull request it came from and who approved it",
   assert.deepEqual(theirs.kept().approvals, [{ where: "review", who: mario.id }, { where: "signing", who: mario.id }]);
 });
 
+test("what main has withdrawn by then is not signed", onUnix, () => {
+  const { said } = signing("withdrawn-while-waiting");
+  const gone = { [WITHDRAWN]: JSON.stringify([{ id: "kanban", versions: ["1.1.0"] }]) };
+  const other = { [WITHDRAWN]: JSON.stringify([{ id: "kanban", versions: ["1.0.0"] }]) };
+  assert.match(said(other), /^approved=--approved/);
+  for (const env of [{}, { CLASS: "minimal" }]) {
+    const came = said(gone, env);
+    assert.match(came, /^x .*kanban 1\.1\.0 was withdrawn/);
+    assert.doesNotMatch(came, /approved=/);
+  }
+  assert.match(said({ [WITHDRAWN]: undefined }), /x .*has no withdrawn\.json/);
+});
+
 const SIGNED = {
   COMMIT,
   REPOSITORY: "ana/kanban",
