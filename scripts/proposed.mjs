@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asked, folderOf, ofTag, TISTY, wanted } from "./wanted.mjs";
+import { asked, askedOnce, folderOf, ofTag, TISTY, wanted } from "./wanted.mjs";
 
 export const RESULTS = "results";
 const FILES = ["manifest.json", "source.json"];
+const MOST_OPEN = 10;
 const ONE = /^community-plugins\/([a-z0-9-]{1,39})\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:manifest|source)\.json$/;
 
 export const rules = () => readFileSync(new URL("../tisty.commit", import.meta.url), "utf8").trim();
@@ -14,7 +15,7 @@ export const rules = () => readFileSync(new URL("../tisty.commit", import.meta.u
 export function proposing(files) {
   const found = files.map(({ status, path }) => (["added", "modified"].includes(status) ? ONE.exec(path) : null));
   const [, account, id] = found[0] ?? [];
-  return id && found.every((one) => one?.[1] === account && one[2] === id) ? { account, id } : null;
+  return id && found.length <= FILES.length && found.every((one) => one?.[1] === account && one[2] === id) ? { account, id } : null;
 }
 
 export function file(repository, path, ref) {
@@ -61,7 +62,7 @@ export function owner(one, ref) {
 }
 
 export const touched = (number) =>
-  asked(`pulls/${number}/files?per_page=100`, '.[] | "\\(.status) \\(.filename)"', TISTY).map((line) => {
+  askedOnce(`pulls/${number}/files?per_page=${FILES.length + 1}`, '.[] | "\\(.status) \\(.filename)"', TISTY).map((line) => {
     const cut = line.indexOf(" ");
     return { status: line.slice(0, cut), path: line.slice(cut + 1) };
   });
@@ -71,12 +72,25 @@ export function told(one) {
   return said && JSON.parse(said);
 }
 
-export function open() {
-  return asked("pulls?state=open&base=main&per_page=100", '.[] | select(.draft | not) | "\\(.number) \\(.head.sha)"', TISTY)
-    .map((line) => line.split(" "))
-    .map(([number, head]) => ({ number, head, ...proposing(touched(number)) }))
-    .filter((one) => one.id);
+export function open(trusted) {
+  const OLDEST = "pulls?state=open&base=main&sort=created&direction=asc&per_page=100";
+  const EACH = '.[] | select(.draft | not) | "\\(.number) \\(.head.sha) \\(.user.id)"';
+  const [found, seen] = [[], new Map()];
+  for (const line of asked(OLDEST, EACH, TISTY)) {
+    const [number, head, author] = line.split(" ");
+    seen.set(author, (seen.get(author) ?? 0) + 1);
+    if (author !== trusted && seen.get(author) > MOST_OPEN) continue;
+    try {
+      const one = proposing(touched(number));
+      if (one) found.push({ number, head, author, ...one });
+    } catch (error) {
+      warned(number, error);
+    }
+  }
+  return found;
 }
+
+export const warned = (number, error) => console.log(`::warning::pull request ${number}: ${error.message.replaceAll(/\s+/g, " ")}`);
 
 const parts = (version) => {
   const at = version.indexOf("-");

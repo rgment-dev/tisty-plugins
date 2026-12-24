@@ -280,6 +280,7 @@ test("only a pull request that touches the two files of one plugin proposes it",
   const kanban = { account: "ana", id: "kanban" };
   assert.deepEqual(of(at("ana/kanban/manifest.json"), at("ana/kanban/source.json")), kanban);
   assert.deepEqual(of(at("ana/kanban/source.json")), kanban);
+  assert.equal(of(at("ana/kanban/manifest.json"), at("ana/kanban/source.json"), at("ana/kanban/manifest.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), at("ana/other/manifest.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), at("eva/kanban/source.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), ".github/workflows/ci.yml"), null);
@@ -571,6 +572,7 @@ const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 const answers = ${JSON.stringify(answers)};
 const log = (one) => appendFileSync(${JSON.stringify(join(scratch, name, "log"))}, JSON.stringify(one) + "\\n");
+appendFileSync(${JSON.stringify(join(scratch, name, "asked"))}, args[2] + "\\n");
 if (args[0] === "workflow") { log(args); process.exit(0); }
 const method = (args.find((one) => one.startsWith("--method=")) ?? "--method=GET").slice(9);
 const body = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
@@ -586,6 +588,7 @@ else {
 }
 `,
     log: "",
+    asked: "",
   });
   chmodSync(join(at, "gh"), 0o755);
   return at;
@@ -598,11 +601,13 @@ const TWICE = "ana\nana/kanban\neva\neva/kanban\n";
 const THEIRS = "GET repos/ana/kanban";
 const PULLS = "GET repos/rgment-dev/Tisty/pulls";
 const RUNS = "GET repos/o/r/actions/workflows/proposal.yml/runs?per_page=100";
+const OPEN = `${PULLS}?state=open&base=main&sort=created&direction=asc&per_page=100`;
+const WITHDRAWN = "GET repos/o/r/contents/withdrawn.json?ref=main";
 const RESULT = `GET repos/o/r/contents/${resultAt(PROPOSED)}?ref=results`;
 const opened = {
-  [`${PULLS}?state=open&base=main&per_page=100`]: `7 ${HEAD}\n8 ${COMMIT}\n`,
-  [`${PULLS}/7/files?per_page=100`]: "added community-plugins/ana/kanban/manifest.json\nadded community-plugins/ana/kanban/source.json\n",
-  [`${PULLS}/8/files?per_page=100`]: "modified README.md\n",
+  [OPEN]: `7 ${HEAD} 55\n8 ${COMMIT} 66\n`,
+  [`${PULLS}/7/files?per_page=3`]: "added community-plugins/ana/kanban/manifest.json\nadded community-plugins/ana/kanban/source.json\n",
+  [`${PULLS}/8/files?per_page=3`]: "modified README.md\n",
   [contents("manifest", HEAD)]: MANIFEST,
   [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 }),
   [TREE]: "ana\nana/kanban\n",
@@ -640,7 +645,45 @@ test("a proposal is checked once under each set of rules, and again when nothing
   assert.equal(started("taken", { [TREE]: TWICE }), 0);
   const at = gh("named", opened);
   run("proposals.mjs", [], at);
-  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);
+  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`, "-f", "author=55"]]);
+});
+const numbers = (from, count) => Array.from({ length: count }, (_, at) => from + at);
+
+test("the files of each pull request are asked once, and one that fails stops no other", onUnix, () => {
+  const answers = offering([1, 55], [2, 66], [3, 77]);
+  answers[`${PULLS}/2/files?per_page=3`] = undefined;
+  const { started, read, said } = round("one-fails", answers);
+  assert.deepEqual(read, [1, 2, 3]);
+  assert.deepEqual(started, [1, 3]);
+  assert.match(said, /::warning::pull request 2: .*HTTP 404/);
+});
+
+test("past ten open pull requests of an author the newer ones are not read, except the officials'", onUnix, () => {
+  const trusted = OFFICIALS.accountId;
+  const theirs = numbers(1, 12).map((number) => [number, 55]);
+  const own = numbers(13, 12).map((number) => [number, trusted]);
+  const { read } = round("many-open", offering(...theirs, ...own));
+  assert.deepEqual(read, [...numbers(1, 10), ...numbers(13, 12)]);
+});
+
+test("each author has one check started a round, the oldest first", onUnix, () => {
+  const { started } = round("one-each", offering([4, 55], [5, 55], [6, 66]));
+  assert.deepEqual(started, [4, 6]);
+});
+
+test("an author has ten checks a day and the officials' account has no such limit", onUnix, () => {
+  const trusted = OFFICIALS.accountId;
+  assert.deepEqual(round("ninth", { ...offering([1, 55]), ...earlier(9, 55) }).started, [1]);
+  assert.deepEqual(round("tenth", { ...offering([1, 55], [2, 66]), ...earlier(10, 55) }).started, [2]);
+  assert.deepEqual(round("unlimited", { ...offering([1, trusted], [2, trusted]), ...earlier(12, trusted) }).started, [1, 2]);
+});
+
+test("a run whose name says no author is still a try of its pull request", onUnix, () => {
+  const tries = (author) => ({
+    [RUNS]: numbers(1, 3).map(() => `completed ${new Date(Date.now() - 7_200_000).toISOString()} plugin-1 ${HEAD} ${rules()}${author}\n`).join(""),
+  });
+  assert.deepEqual(round("unnamed", { ...offering([1, 55]), ...tries("") }).started, []);
+  assert.deepEqual(round("named-run", { ...offering([1, 55]), ...tries(" 55") }).started, []);
 });
 
 test("a version that cannot be one is answered before anything of it is built", onUnix, () => {
@@ -758,7 +801,7 @@ const signing = (name, { id = "kanban", accountId = 55, author = accountId } = {
   const manifest = join(write(join(scratch, name), { "manifest.json": text }), "manifest.json");
   const source = (repositoryId, account = accountId, at = commit) => JSON.stringify({ commit: at, repositoryId, accountId: account });
   const merged = `GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/${of}&per_page=1`;
-  const files = `${PULLS}/7/files?per_page=100`;
+  const files = `${PULLS}/7/files?per_page=3`;
   const good = {
     ...OWN_RULES,
     [result]: passed(),

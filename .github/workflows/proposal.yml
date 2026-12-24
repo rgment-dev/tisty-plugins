@@ -1,5 +1,5 @@
 name: Check a proposal
-run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }}
+run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }} ${{ inputs.author }}
 
 on:
   workflow_dispatch:
@@ -18,6 +18,10 @@ on:
       tisty:
         description: The commit in tisty.commit, which only names the run
         required: true
+        type: string
+      author:
+        description: The number of who proposes it, which only names the run
+        required: false
         type: string
 
 permissions:

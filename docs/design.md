@@ -116,6 +116,10 @@ Each step of a workflow is a script, so it also runs outside of one.
 - CodeQL stops a plugin from CVSS 7, which is where it says high. In a pull request it
   would tell only of the lines it changes, so that is turned off: the trial has to see
   what a plugin would.
+- The pull requests are read from the oldest, ten at most of each author, and one
+  check of each author starts at a time and ten in a day. The free key of VirusTotal is
+  for everyone, and so are the questions GitHub answers in an hour. The account of
+  Tisty's own plugins is not held to it.
 - A refusal of a proposal at its `source` may rest on something outside the pull
   request, such as a commit not pushed yet, so it is looked at again.
 
