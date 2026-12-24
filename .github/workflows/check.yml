@@ -104,8 +104,6 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: tisty
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: built
@@ -187,8 +185,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install --with-deps chromium
-        working-directory: tisty
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright-core install --with-deps chromium
+        working-directory: tisty/templates/plugin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: checked

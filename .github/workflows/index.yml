@@ -30,7 +30,7 @@ jobs:
       - uses: ./.github/actions/minisign
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: rgdevment/Tisty
+          repository: rgment-dev/Tisty
           ref: main
           path: main
           sparse-checkout: crates/tisty-plugin/keys

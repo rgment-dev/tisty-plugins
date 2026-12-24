@@ -40,7 +40,7 @@ test("everything takes Tisty from the same commit", () => {
   const revs = [...readFileSync(here("Cargo.toml"), "utf8").matchAll(/rev = "([^"]+)"/g)].map(([, rev]) => rev);
   assert.deepEqual(revs, [commit]);
   const tests = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  assert.equal(/repository: rgdevment\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
+  assert.equal(/repository: rgment-dev\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
 });
 
 const COMMIT = "a".repeat(40);
@@ -330,7 +330,7 @@ const NOT_PROOFS = {
   "of another commit": { sourceRepositoryDigest: "c".repeat(40) },
   "of another repository": { sourceRepositoryURI: "https://github.com/eva/kanban", sourceRepositoryIdentifier: "8" },
   "of one that took its name": { sourceRepositoryIdentifier: "8" },
-  "of another workflow of ours": { buildSignerURI: `https://github.com/rgdevment/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
+  "of another workflow of ours": { buildSignerURI: `https://github.com/rgment-dev/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
   "of one named alike": { buildSignerURI: `https://github.com/${WORKFLOW}x@${TESTER}` },
   "of a workflow of the author's": { buildSignerURI: `https://github.com/ana/kanban/.github/workflows/tests.yml@${TESTER}` },
   "of a commit of a fork": { buildSignerDigest: "d".repeat(40), buildSignerURI: `https://github.com/${WORKFLOW}@${"d".repeat(40)}` },
@@ -388,7 +388,7 @@ process.stdout.write(process.env.SAID);
 });
 
 test("what the proof says ran is what the check of that Tisty holds a plugin to", { skip: !TISTY && "no TISTY" }, async () => {
-  const testing = join(TISTY, "templates/plugin/tisty/testing.mjs");
+  const testing = join(TISTY, "templates/plugin/sdk/testing.mjs");
   if (!existsSync(testing)) {
     assert.deepEqual(JSON.parse(readFileSync(here("testers.json"), "utf8")), []);
     return;
@@ -437,8 +437,8 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
     const at = write(join(scratch, name), {
       docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
       log: "",
-      "tisty/templates/plugin/tisty/check.mjs": "Tisty's own",
-      "source/tisty/check.mjs": "the author's",
+      "tisty/templates/plugin/sdk/check.mjs": "Tisty's own",
+      "source/sdk/check.mjs": "the author's",
       "source/package-lock.json": lock(version),
     });
     chmodSync(join(at, "docker"), 0o755);
@@ -449,13 +449,13 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
   };
   const { at, status, runs } = said("repeated", "1.65.2");
   assert.equal(status, 0);
-  assert.equal(readFileSync(join(at, "work/plugin/tisty/check.mjs"), "utf8"), "Tisty's own");
+  assert.equal(readFileSync(join(at, "work/plugin/sdk/check.mjs"), "utf8"), "Tisty's own");
   const [installing, browser, tests] = runs;
   assert.equal(runs.length, 3);
   assert.match(installing, /--network bridge .* npm ci --ignore-scripts /);
   assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
   assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
-  assert.match(tests, /--network none .* node tisty\/check\.mjs$/);
+  assert.match(tests, /--network none .* node sdk\/check\.mjs$/);
   for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
     const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
     assert.deepEqual([refused.status, refused.runs], [1, []]);

@@ -5,7 +5,7 @@ tisty=$1 work=$2
 
 licence() { sed -i 's/"license": "MIT"/"license": "WTFPL"/' "$1/manifest.json" "$1/package.json"; }
 heavy() { head -c 3000000 /dev/urandom | base64 >>"$1/README.md"; }
-undeclared() { printf '%s\n' 'import { call as calling } from "./bridge.ts";' 'void calling("docs.list", {});' >>"$1/src/view.ts"; }
+undeclared() { printf '%s\n' 'import { call as calling } from "../sdk/bridge.ts";' 'void calling("docs.list", {});' >>"$1/src/view.ts"; }
 
 stopped() {
   local broken=$1 why=$2 at=$work/$1

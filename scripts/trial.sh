@@ -19,6 +19,6 @@ export TISTY_COMMUNITY_KEY TISTY_COMMUNITY_PASSWORD
 
 cp "$package" "$at/packages/template.zip"
 directory seal "$package" "$at/packages/template.zip.seal.json" --keys "$at/keys" --sha256 "$sha256" --manifest "$tisty/templates/plugin/manifest.json"
-directory index "$at/packages" "$at/directory.json" --keys "$at/keys" --repository rgdevment/tisty-plugins --withdrawn withdrawn.json
+directory index "$at/packages" "$at/directory.json" --keys "$at/keys" --repository rgment-dev/tisty-plugins --withdrawn withdrawn.json
 directory open "$at/directory.json" "$at/packages" --keys "$at/keys"
 [ "$(directory open "$at/directory.json" "$at/packages" --keys "$at/keys" | jq '.entries | length')" = 1 ]

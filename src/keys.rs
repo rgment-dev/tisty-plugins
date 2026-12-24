@@ -98,6 +98,7 @@ pub fn next(secrets: &Path, folder: &Path, change: &Change<'_>) -> Result<Keys, 
         until: 0,
         community: None,
         revoked: Vec::new(),
+        packages: Vec::new(),
     });
     for name in change.revoke {
         let leaked = match name.as_str() {
