@@ -1,9 +1,9 @@
 import { appendFileSync } from "node:fs";
-import { compared, file, owner, proposed, TISTY } from "./proposed.mjs";
-import { asked, estranged, isWithdrawn, tagOf, withdrawals } from "./wanted.mjs";
+import { compared, file, owner, proposed } from "./proposed.mjs";
+import { asked, elsewhere, estranged, folderOf, isWithdrawn, TISTY, tagOf, withdrawals } from "./wanted.mjs";
 
-const { ID: id, HEAD: head } = process.env;
-const one = proposed(id, head);
+const { ACCOUNT: account, ID: id, HEAD: head } = process.env;
+const one = proposed({ account, id }, head);
 
 function refused() {
   const no = (said) => ({ verdict: "failed", said });
@@ -11,7 +11,9 @@ function refused() {
   if (asked(`git/matching-refs/tags/${tagOf(one)}`, ".[].ref").includes(`refs/tags/${tagOf(one)}`)) {
     return no("that version was published already: a change needs a new one");
   }
-  const merged = file(TISTY, `community-plugins/${id}/manifest.json`, "main");
+  const taken = elsewhere(one);
+  if (taken) return no(taken);
+  const merged = file(TISTY, `${folderOf(one)}/manifest.json`, "main");
   if (merged && compared(one.version, JSON.parse(merged).version) <= 0) {
     return no("its version has to be higher than the one Tisty already names");
   }

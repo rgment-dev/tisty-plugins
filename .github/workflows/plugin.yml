@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
+      account: ${{ steps.resolve.outputs.account }}
       repository: ${{ steps.resolve.outputs.repository }}
       repositoryId: ${{ steps.resolve.outputs.repositoryId }}
       path: ${{ steps.resolve.outputs.path }}
@@ -40,7 +41,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: rgdevment/Tisty
+          repository: rgment-dev/Tisty
           ref: main
           path: main
           persist-credentials: false
@@ -54,10 +55,11 @@ jobs:
         run: node scripts/resolve.mjs main
       - id: merged
         env:
+          ACCOUNT: ${{ steps.resolve.outputs.account }}
           ID: ${{ inputs.id }}
         run: |
           mkdir -p merged/keys
-          cp "main/community-plugins/$ID/manifest.json" merged/manifest.json
+          cp "main/community-plugins/$ACCOUNT/$ID/manifest.json" merged/manifest.json
           cp main/crates/tisty-plugin/keys/{roots,list}.json merged/keys/
           echo "manifest=$(sha256sum merged/manifest.json | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,6 +104,7 @@ jobs:
           path: merged
       - id: approved
         env:
+          ACCOUNT: ${{ needs.resolve.outputs.account }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}

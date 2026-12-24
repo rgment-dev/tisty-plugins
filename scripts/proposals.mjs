@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { open, proposed, rules, told } from "./proposed.mjs";
 import { holding } from "./report.mjs";
 import { proved, testers } from "./tested.mjs";
-import { asked } from "./wanted.mjs";
+import { asked, elsewhere, standing } from "./wanted.mjs";
 
 const AT_ONCE = 5;
 const TRIES = 3;
@@ -31,12 +31,13 @@ const lacksOnlyItsProof = (last) => {
   return left.length === 1 && left[0].name === "tested";
 };
 
+const merged = standing();
 const found = open();
 let started = 0;
-for (const { number, head, id } of found) {
-  if (waits(`${id} ${head} ${today}`)) continue;
+for (const { number, head, account, id } of found) {
+  if (elsewhere({ account, id }, merged) || waits(`${id} ${head} ${today}`)) continue;
   try {
-    const one = proposed(id, head);
+    const one = proposed({ account, id }, head);
     const last = told(one);
     if (settled(last) || (lacksOnlyItsProof(last) && !proved(one, testers()).proof)) continue;
   } catch (error) {
@@ -47,7 +48,7 @@ for (const { number, head, id } of found) {
     console.log("the rest waits for the next time");
     break;
   }
-  const fields = Object.entries({ id, head, tisty: today }).flatMap(([name, said]) => ["-f", `${name}=${said}`]);
+  const fields = Object.entries({ account, id, head, tisty: today }).flatMap(([name, said]) => ["-f", `${name}=${said}`]);
   const { status } = spawnSync("gh", ["workflow", "run", "proposal.yml", ...fields], { stdio: "inherit" });
   if (status !== 0) process.exitCode = 1;
   else started += 1;

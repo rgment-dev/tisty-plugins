@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { RESULTS, resultAt, rules } from "./proposed.mjs";
+import { RESULTS, resultAt, rules, told } from "./proposed.mjs";
 import { together } from "./report.mjs";
 
 const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, GITHUB_REPOSITORY } = process.env;
@@ -41,6 +41,12 @@ function begun() {
   const { sha: tree } = gh("POST", "git/trees", { tree: [{ path: "README.md", mode: "100644", type: "blob", content }] });
   const { sha } = gh("POST", "git/commits", { message: "docs(results): say what this branch holds", tree, parents: [] });
   gh("POST", "git/refs", { ref: `refs/heads/${RESULTS}`, sha });
+}
+
+const last = VERDICT ? told(result) : null;
+if (last?.verdict === "passed" && last.tisty === result.tisty) {
+  console.log(`it passed by the same rules, and that stands: ${SAID}`);
+  process.exit(0);
 }
 
 const path = `contents/${resultAt(result)}`;

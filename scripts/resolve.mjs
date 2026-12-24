@@ -22,5 +22,5 @@ if (again && !out) stop(`${id} ${version} was never published, so there is nothi
 if (out && !again) {
   stop(`${id} ${version} was published already: a change needs a new version`);
 }
-for (const field of ["repository", "repositoryId", "path"]) appendFileSync(process.env.GITHUB_OUTPUT, `${field}=${one[field]}\n`);
+for (const field of ["account", "repository", "repositoryId", "path"]) appendFileSync(process.env.GITHUB_OUTPUT, `${field}=${one[field]}\n`);
 console.log(`ok ${id} ${version} from ${one.repository} at ${commit}`);

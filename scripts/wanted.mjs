@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+export const TISTY = "rgment-dev/Tisty";
 const COMMUNITY = "community-plugins";
+const ACCOUNT = /^[a-z0-9-]{1,39}$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9._-]+?)(?:\.git)?\/?$/;
@@ -13,31 +15,54 @@ const folders = (root) =>
   existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name) : [];
 
 function sane(one) {
+  if (!ACCOUNT.test(one.account)) throw new Error(`${one.account} is not the folder of an account`);
   if (!ID.test(one.id)) throw new Error(`${one.id} is not an id`);
   if (!VERSION.test(one.version)) throw new Error(`${one.id}: ${one.version} is not a version the directory takes`);
   if (!COMMIT.test(one.commit)) throw new Error(`${one.id}: ${one.commit} is not a whole commit`);
   return one;
 }
 
+export const folderOf = ({ account, id }) => `${COMMUNITY}/${account}/${id}`;
+
+const also = (all, { account, id }) => all.find((one) => one.id === id && one.account !== account)?.account;
+
+const EACH_FOLDER = 'if .truncated then error("GitHub did not tell all of it") else .tree[] | select(.type == "tree") | .path end';
+export const standing = () =>
+  askedOnce(`git/trees/main:${COMMUNITY}?recursive=1`, EACH_FOLDER, TISTY).map((path) => {
+    const [account, id] = path.split("/");
+    return { account, id };
+  });
+
+export function elsewhere(one, all = standing()) {
+  const other = also(all, one);
+  return other ? `that id is in ${COMMUNITY}/${other}/ already` : "";
+}
+
 export function wanted(tisty) {
   const [found, wrong] = [[], []];
-  const kept = (id, read) => {
+  const kept = ({ account, id }, read) => {
     try {
-      found.push(sane({ id, ...read() }));
+      found.push(sane({ account, id, ...read() }));
     } catch (error) {
       wrong.push(`${id}: ${error.message}`);
     }
   };
-  for (const id of folders(join(tisty, COMMUNITY))) {
-    kept(id, () => {
-      const at = join(tisty, COMMUNITY, id);
+  const all = folders(join(tisty, COMMUNITY)).flatMap((account) => folders(join(tisty, COMMUNITY, account)).map((id) => ({ account, id })));
+  for (const one of all) {
+    kept(one, () => {
+      const { account, id } = one;
+      const other = also(all, one);
+      if (other) throw new Error(`it is in the folders of ${account} and of ${other}, and an id is of one plugin`);
+      const at = join(tisty, folderOf(one));
       const manifest = json(join(at, "manifest.json"));
-      const { commit, repositoryId } = json(join(at, "source.json"));
+      const { commit, repositoryId, accountId } = json(join(at, "source.json"));
       const repository = GITHUB.exec(manifest.repository)?.[1];
       if (!repository) throw new Error(`${manifest.repository} is not a repository on GitHub`);
       if (manifest.id !== id) throw new Error(`its manifest says ${manifest.id}`);
-      if (!Number.isSafeInteger(repositoryId) || repositoryId < 1) throw new Error("its source.json has no repositoryId");
-      return { version: manifest.version, repository, repositoryId, commit, path: "." };
+      for (const [name, number] of Object.entries({ repositoryId, accountId })) {
+        if (!Number.isSafeInteger(number) || number < 1) throw new Error(`its source.json has no ${name}`);
+      }
+      return { version: manifest.version, repository, repositoryId, accountId, commit, path: "." };
     });
   }
   return { found, wrong };
@@ -54,8 +79,10 @@ export function tagged(address, version) {
   return refs.get(`${tag}^{}`) ?? refs.get(tag) ?? null;
 }
 
-export function estranged({ repository, repositoryId, version, commit }) {
-  if (asked("", ".id", repository)[0] !== String(repositoryId)) return "the repository at that address is not the one its source.json names";
+export function estranged({ repository, repositoryId, accountId, version, commit }) {
+  const [number, account] = asked("", '"\\(.id) \\(.owner.id)"', repository)[0].split(" ");
+  if (number !== String(repositoryId)) return "the repository at that address is not the one its source.json names";
+  if (account !== String(accountId)) return "its repository is not of the account its source.json names";
   if (tagged(`https://github.com/${repository}.git`, version) !== commit) return `the tag v${version} of its repository does not name that commit`;
   return "";
 }

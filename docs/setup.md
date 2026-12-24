@@ -62,7 +62,7 @@ can read them.
 ## 3. The moderators
 
 `moderators.json` names who may approve a plugin with a risky or critical
-permission, or one that changes repository, by the number GitHub gives each
+permission, or one that changes repository or account, by the number GitHub gives each
 account. A name can change hands and a number cannot:
 `gh api users/<name> --jq .id`. Nobody approves a pull request of their own, so
 while there is one moderator, that person's plugins with such permissions wait
@@ -131,9 +131,9 @@ longer serving its files. Its documentation does not say so in full, so see it
 once, before anything real depends on it:
 
 ```sh
-gh release create rehearsal README.md --repo rgdevment/tisty-plugins --latest=false --notes rehearsal
-gh release edit rehearsal --repo rgdevment/tisty-plugins --draft
-curl -sIL https://github.com/rgdevment/tisty-plugins/releases/download/rehearsal/README.md | grep HTTP
+gh release create rehearsal README.md --repo rgment-dev/tisty-plugins --latest=false --notes rehearsal
+gh release edit rehearsal --repo rgment-dev/tisty-plugins --draft
+curl -sIL https://github.com/rgment-dev/tisty-plugins/releases/download/rehearsal/README.md | grep HTTP
 ```
 
 The last line has to end in 404. If it does not, do not go on: a withdrawn
@@ -151,7 +151,7 @@ Then *Actions › Index › Run workflow*. It leaves a release with an empty,
 signed `directory.json`. To see that it holds as Tisty would:
 
 ```sh
-gh release download --repo rgdevment/tisty-plugins --pattern directory.json
+gh release download --repo rgment-dev/tisty-plugins --pattern directory.json
 cargo run --release --locked -- open directory.json . --keys <tisty>/crates/tisty-plugin/keys
 ```
 
