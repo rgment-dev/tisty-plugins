@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -924,6 +924,44 @@ test("the index is signed only from a main that its rules hold", onUnix, () => {
   assert.ok(sign.indexOf("run: node scripts/held.mjs") > 0 && sign.indexOf("held.mjs") < sign.indexOf("TISTY_SIGNING_KEY"));
 });
 
+
+const workflow = (name) => readFileSync(here(`.github/workflows/${name}`), "utf8").replaceAll("\r", "");
+
+test("only actions of GitHub are used, and every image is held to its digest", () => {
+  const actions = readdirSync(here(".github/actions")).map((name) => `.github/actions/${name}/action.yml`);
+  const files = [...readdirSync(here(".github/workflows")).map((name) => `.github/workflows/${name}`), ...actions];
+  for (const file of files) {
+    const text = readFileSync(here(file), "utf8").replaceAll("\r", "");
+    for (const [, used] of text.matchAll(/\buses: (\S+)/g)) assert.match(used, /^(\.\/|actions\/|github\/)/, `${file} ${used}`);
+    for (const [, image] of text.matchAll(/\bIMAGE: (\S+)/g)) assert.match(image, /@sha256:[0-9a-f]{64}$/, image);
+  }
+  const images = readdirSync(here(".")).filter((name) => name.endsWith(".image"));
+  assert.ok(images.includes("osv.image") && images.includes("build.image"));
+  for (const name of images) assert.match(readFileSync(here(name), "utf8").trim(), /^\S+@sha256:[0-9a-f]{64}$/, name);
+});
+
+const dockering = (name, script) => {
+  const at = write(join(scratch, name), { docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n${script}\n`, log: "" });
+  chmodSync(join(at, "docker"), 0o755);
+  return at;
+};
+const sh = (script, args, at) =>
+  spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` } });
+
+test("a lockfile that brings nothing passes, and whatever else the scanner says stands", onUnix, () => {
+  const came = (status) => {
+    const at = dockering(`scanning-${status}`, `exit ${status}`);
+    write(at, { "package-lock.json": {} });
+    return sh("vulnerabilities.sh", [join(at, "package-lock.json")], at).status;
+  };
+  assert.deepEqual([0, 1, 127, 128].map(came), [0, 1, 127, 0]);
+});
+
+test("each script a workflow runs by its path can be run", onUnix, () => {
+  const run = readdirSync(here(".github/workflows")).flatMap((name) => [...workflow(name).matchAll(/(?<![\w/.])scripts\/[\w-]+\.sh/g)].map(([path]) => path));
+  assert.ok(run.length > 0);
+  for (const path of new Set(run)) assert.ok(statSync(here(path)).mode & 0o111, path);
+});
 const jobsOf = (name) =>
   Object.fromEntries(
     readFileSync(here(`.github/workflows/${name}`), "utf8")

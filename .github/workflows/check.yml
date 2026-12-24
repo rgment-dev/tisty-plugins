@@ -238,16 +238,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.commit }}
           path: plugin
           persist-credentials: false
-      - run: touch nothing-ignored.toml
-      - uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
-        with:
-          scan-args: |-
-            --config=nothing-ignored.toml
-            --lockfile=plugin/${{ inputs.path }}/package-lock.json
+      - env:
+          SOURCE: plugin/${{ inputs.path }}
+        run: scripts/vulnerabilities.sh "$SOURCE/package-lock.json"
 
   code:
     runs-on: ubuntu-24.04
