@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WORKFLOW = "rgdevment/tisty-plugins/.github/workflows/tests.yml";
-const PROVES = "https://github.com/rgdevment/tisty-plugins/tests/v1";
+export const WORKFLOW = "rgment-dev/tisty-plugins/.github/workflows/tests.yml";
+const PROVES = "https://github.com/rgment-dev/tisty-plugins/tests/v1";
 const HOW = "run Tisty's tests on that commit in your repository, as the template's README says";
 
 export const subject = (repositoryId, commit) => `tisty plugin tests v1\n${repositoryId}\n${commit}\n`;

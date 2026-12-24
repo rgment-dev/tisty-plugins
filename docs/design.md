@@ -10,7 +10,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | Script | What it does |
 | :-- | :-- |
 | `proposals.mjs` | Starts a check for each open pull request of Tisty that proposes a plugin and has no answer under today's rules |
-| `proposal.mjs` | Reads what a pull request proposes, and whether it can be a version at all. Takes `ID` and `HEAD` |
+| `proposal.mjs` | Reads what a pull request proposes, and whether it can be a version at all. Takes `ACCOUNT`, `ID` and `HEAD` |
 | `result.mjs <report.json>` | Tells what a proposal came to, on the branch `results` |
 | `watch.mjs <tisty>` | Starts a run for each version `main` of Tisty names that has none |
 | `resolve.mjs <tisty>` | Finds where the version of a run comes from. Takes `ID`, `VERSION`, `COMMIT` and `AGAIN` |
@@ -42,7 +42,17 @@ Each step of a workflow is a script, so it also runs outside of one.
   be the one the repository's own `v<version>` tag names. An annotated tag is an
   object of its own, and what it names comes under `^{}`.
 - GitHub never gives a number twice, and a name is free again once its owner
-  leaves it. So a repository is held by its number.
+  leaves it. So a repository is held by its number, and its author by the one of
+  the account that owns it. A repository keeps its number when it passes to
+  another account, so both are asked of GitHub, and again right before signing.
+- The folder of an account says nothing here of who it is: it keeps its name when
+  the account changes its own. Tisty holds a new folder to that name.
+- An id is of one plugin in all the folders. If two have it, neither is published,
+  and a proposal for one that is in another folder of `main` is not even checked.
+- What is asked of a version once it is merged is never more than what Tisty asks
+  before it lets it in: one that went in and cannot be signed would be stuck. The
+  rule of Tisty is `scripts/community.mjs`, and it stops at more, as when who
+  proposes a plugin is not its owner.
 - A plugin taken out of Tisty is still on the computers that installed it, so its
   id is not free for the next to ask.
 - A file renamed in a pull request takes another plugin's away and shows only its
@@ -114,6 +124,9 @@ Each step of a workflow is a script, so it also runs outside of one.
   same bytes: sorted, with no date.
 - A result on the branch `results` never lets a version through. It can only stop
   one that comes out other than it was told.
+- Anyone may propose the same bytes from elsewhere, and the result of both has the
+  same name. So a proposal refused at its `source` takes no place of one that
+  passed by the same rules, unless that version was withdrawn.
 - minisign asks for the password at the terminal, so it is never written anywhere.
   A key with no password closes before reading one.
 - `--revoke community` takes back the key the list in force names, whose file may
@@ -123,8 +136,13 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 - It is made again from what is published, so a run that is skipped or lost leaves
   nothing out of the next one.
-- A version whose seal does not hold leaves its plugin out, and never the rest:
-  after a leak the index goes out before each package is sealed again.
+- It names up to ten versions of each plugin, which is all Tisty reads, so that a
+  Tisty too old for the newest is offered one it opens. The finished ones go
+  first, as Tisty offers a trial one only where none of them opens.
+- It says what Tisty understood of a manifest and not its very words: Tisty takes a
+  space before a range in one and refuses a whole index for it.
+- A version whose seal does not hold is left out, and never the rest: after a leak
+  the index goes out before each package is sealed again.
 - An earlier index signed by another key, or dated far ahead, counts for nothing:
   a leaked key may have left it.
 - A withdrawn release is hidden only once the index stopped naming it.

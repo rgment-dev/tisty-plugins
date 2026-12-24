@@ -1,14 +1,14 @@
 # Tisty plugins
 
 This repository builds, checks, signs and publishes the plugins that
-[Tisty](https://github.com/rgdevment/Tisty) offers in its explorer.
+[Tisty](https://github.com/rgment-dev/Tisty) offers in its explorer.
 
 There is no plugin code here, and no pull requests are taken. Everything a
 plugin needs from a person happens somewhere else:
 
 | To | Go to |
 | :-- | :-- |
-| Propose a plugin, or a new version of yours | A pull request with its manifest in [`community-plugins/`](https://github.com/rgdevment/Tisty) of Tisty |
+| Propose a plugin, or a new version of yours | A pull request with its manifest in [`community-plugins/`](https://github.com/rgment-dev/Tisty) of Tisty |
 | Start one | `templates/plugin/` of Tisty |
 | Report a plugin | <rgdevment@tisty.app>, subject `[PLUGIN]` |
 | Report a vulnerability in this repository | [SECURITY.md](SECURITY.md) |
@@ -37,8 +37,8 @@ can propose a change to this one, and neither holds a token of the other.
    published. The OpenSSF Scorecard of its repository informs and never stops it.
    A check that did not run is told as not run.
 5. **It is held to its approval.** One that asks for a risky or critical
-   permission, or that comes from another repository than before, is signed only
-   if a moderator approved the last commit of the pull request that was merged.
+   permission, or that comes from another repository or another account than
+   before, is signed only if a moderator approved the last commit of the pull request that was merged.
    `moderators.json` names them. That pull request is the only approval there is.
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
@@ -53,10 +53,13 @@ any change is a new version, and only its seal is ever made again.
 
 ### Whose a plugin is
 
-`source.json` names the commit of the version and the number GitHub gives its
-repository. The commit has to be the one of the tag `v<version>` there, and the
-repository has to have that number, so nobody takes a name that was left free.
-A plugin that moves to another repository always waits for a moderator.
+Each one is in `community-plugins/<account>/<id>/` of Tisty, and an id is of one
+plugin in all the folders. `source.json` names the commit of the version and the
+numbers GitHub gives its repository and the account that owns it. The commit has
+to be the one of the tag `v<version>` there, and GitHub has to say both numbers
+of that repository, so nobody takes a name that was left free. A plugin that
+moves to another repository always waits for a moderator, and so does one whose
+repository passes to another account.
 
 ### The proof of its tests
 
@@ -79,7 +82,7 @@ jobs:
       attestations: write
       contents: read
       id-token: write
-    uses: rgdevment/tisty-plugins/.github/workflows/tests.yml@<a commit in testers.json>
+    uses: rgment-dev/tisty-plugins/.github/workflows/tests.yml@<a commit in testers.json>
 ```
 
 [`testers.json`](testers.json) names the commits taken, and until which day each
@@ -99,7 +102,7 @@ It is a file on the branch `results`, named by the plugin, the SHA-256 of its
 `manifest.json` byte by byte, and the commit in its `source.json`:
 
 ```text
-https://raw.githubusercontent.com/rgdevment/tisty-plugins/results/<id>/<sha256>-<commit>.json
+https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>-<commit>.json
 ```
 
 | Field | What it says |
@@ -158,7 +161,7 @@ computer that already has it.
 - `docs/design.md`: what each script does, and why it is done that way.
 
 To run the trial on Linux, with Docker, Rust, Node 22 and minisign 2, and a clone of Tisty
-at the commit in `tisty.commit` where `npm ci --ignore-scripts` was run:
+at the commit in `tisty.commit`:
 
 ```sh
 cargo test --locked

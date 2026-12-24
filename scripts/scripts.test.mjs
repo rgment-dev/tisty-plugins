@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -40,19 +40,36 @@ test("everything takes Tisty from the same commit", () => {
   const revs = [...readFileSync(here("Cargo.toml"), "utf8").matchAll(/rev = "([^"]+)"/g)].map(([, rev]) => rev);
   assert.deepEqual(revs, [commit]);
   const tests = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  assert.equal(/repository: rgdevment\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
+  assert.equal(/repository: rgment-dev\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
 });
 
 const COMMIT = "a".repeat(40);
-const community = (id, manifest = {}, source = {}) => ({
-  [`community-plugins/${id}/manifest.json`]: { id, version: "1.0.0", repository: "https://github.com/ana/kanban", ...manifest },
-  [`community-plugins/${id}/source.json`]: { commit: COMMIT, repositoryId: 7, ...source },
+const community = (id, manifest = {}, source = {}, account = "ana") => ({
+  [`community-plugins/${account}/${id}/manifest.json`]: { id, version: "1.0.0", repository: "https://github.com/ana/kanban", ...manifest },
+  [`community-plugins/${account}/${id}/source.json`]: { commit: COMMIT, repositoryId: 7, accountId: 55, ...source },
 });
 
 test("a community plugin comes from the repository and commit that were merged", () => {
   const { found, wrong } = wanted(write(join(scratch, "one"), community("kanban")));
   assert.deepEqual(wrong, []);
-  assert.deepEqual(found, [{ id: "kanban", version: "1.0.0", repository: "ana/kanban", repositoryId: 7, commit: COMMIT, path: "." }]);
+  assert.deepEqual(found, [
+    { account: "ana", id: "kanban", version: "1.0.0", repository: "ana/kanban", repositoryId: 7, accountId: 55, commit: COMMIT, path: "." },
+  ]);
+});
+
+test("an id in the folders of two accounts leaves both out", () => {
+  const at = write(join(scratch, "twice"), { ...community("kanban"), ...community("kanban", {}, {}, "eva") });
+  const { found, wrong } = wanted(at);
+  assert.deepEqual(found, []);
+  assert.equal(wrong.length, 2);
+  for (const one of wrong) assert.match(one, /^kanban: it is in the folders of (ana and of eva|eva and of ana)/);
+});
+
+test("the folder of an account keeps its name when the account takes another", () => {
+  const at = write(join(scratch, "renamed"), community("kanban", { repository: "https://github.com/ana-maria/kanban" }, {}, "old-name"));
+  const { found, wrong } = wanted(at);
+  assert.deepEqual(wrong, []);
+  assert.deepEqual([found[0].account, found[0].repository], ["old-name", "ana-maria/kanban"]);
 });
 
 test("what could reach a command, or name another plugin, is told and not built", () => {
@@ -64,6 +81,9 @@ test("what could reach a command, or name another plugin, is told and not built"
     version: [{ version: "1.0.0+$(id)" }],
     nobody: [{}, { repositoryId: undefined }],
     worded: [{}, { repositoryId: "7" }],
+    unowned: [{}, { accountId: undefined }],
+    quoted: [{}, { accountId: "55" }],
+    zero: [{}, { accountId: 0 }],
   };
   const files = Object.entries(cases).map(([id, [manifest, source]]) => community(id, manifest, source));
   const { found, wrong } = wanted(write(join(scratch, "bad"), Object.assign({}, ...files)));
@@ -256,16 +276,21 @@ test("the antivirus waits for its answer, and with none it never says clean", as
 
 test("only a pull request that touches the two files of one plugin proposes it", () => {
   const of = (...paths) => proposing(paths.map((path) => ({ status: "added", path })));
-  assert.equal(of("community-plugins/kanban/manifest.json", "community-plugins/kanban/source.json"), "kanban");
-  assert.equal(of("community-plugins/kanban/source.json"), "kanban");
-  assert.equal(of("community-plugins/kanban/manifest.json", "community-plugins/other/manifest.json"), null);
-  assert.equal(of("community-plugins/kanban/manifest.json", ".github/workflows/ci.yml"), null);
-  assert.equal(of("community-plugins/moderators.json"), null);
-  assert.equal(of("community-plugins/../manifest.json"), null);
-  assert.equal(proposing([{ status: "renamed", path: "community-plugins/kanban/manifest.json" }]), null);
-  assert.equal(proposing([{ status: "modified", path: "community-plugins/kanban/manifest.json" }]), "kanban");
+  const at = (path) => `community-plugins/${path}`;
+  const kanban = { account: "ana", id: "kanban" };
+  assert.deepEqual(of(at("ana/kanban/manifest.json"), at("ana/kanban/source.json")), kanban);
+  assert.deepEqual(of(at("ana/kanban/source.json")), kanban);
+  assert.equal(of(at("ana/kanban/manifest.json"), at("ana/other/manifest.json")), null);
+  assert.equal(of(at("ana/kanban/manifest.json"), at("eva/kanban/source.json")), null);
+  assert.equal(of(at("ana/kanban/manifest.json"), ".github/workflows/ci.yml"), null);
+  assert.equal(of(at("kanban/manifest.json")), null);
+  assert.equal(of(at("moderators.json")), null);
+  assert.equal(of(at("../kanban/manifest.json")), null);
+  assert.equal(of(at("ana/../manifest.json")), null);
+  assert.equal(proposing([{ status: "renamed", path: at("ana/kanban/manifest.json") }]), null);
+  assert.deepEqual(proposing([{ status: "modified", path: at("ana/kanban/manifest.json") }]), kanban);
   assert.equal(of(), null);
-  assert.equal(proposing([{ status: "removed", path: "community-plugins/kanban/manifest.json" }]), null);
+  assert.equal(proposing([{ status: "removed", path: at("ana/kanban/manifest.json") }]), null);
 });
 
 test("versions are ordered as semver orders them", () => {
@@ -330,7 +355,7 @@ const NOT_PROOFS = {
   "of another commit": { sourceRepositoryDigest: "c".repeat(40) },
   "of another repository": { sourceRepositoryURI: "https://github.com/eva/kanban", sourceRepositoryIdentifier: "8" },
   "of one that took its name": { sourceRepositoryIdentifier: "8" },
-  "of another workflow of ours": { buildSignerURI: `https://github.com/rgdevment/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
+  "of another workflow of ours": { buildSignerURI: `https://github.com/rgment-dev/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
   "of one named alike": { buildSignerURI: `https://github.com/${WORKFLOW}x@${TESTER}` },
   "of a workflow of the author's": { buildSignerURI: `https://github.com/ana/kanban/.github/workflows/tests.yml@${TESTER}` },
   "of a commit of a fork": { buildSignerDigest: "d".repeat(40), buildSignerURI: `https://github.com/${WORKFLOW}@${"d".repeat(40)}` },
@@ -377,7 +402,7 @@ process.stdout.write(process.env.SAID);
   assert.deepEqual(JSON.parse(readFileSync(join(at, "log"), "utf8")), [
     subject(7, COMMIT),
     ...["--repo", "ana/kanban", "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
-    ...["--predicate-type", "https://github.com/rgdevment/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
+    ...["--predicate-type", "https://github.com/rgment-dev/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
     ...["--signer-digest", TESTER, "--source-digest", COMMIT],
   ]);
   assert.match(asking("").why, /no attestations found/);
@@ -388,7 +413,7 @@ process.stdout.write(process.env.SAID);
 });
 
 test("what the proof says ran is what the check of that Tisty holds a plugin to", { skip: !TISTY && "no TISTY" }, async () => {
-  const testing = join(TISTY, "templates/plugin/tisty/testing.mjs");
+  const testing = join(TISTY, "templates/plugin/sdk/testing.mjs");
   if (!existsSync(testing)) {
     assert.deepEqual(JSON.parse(readFileSync(here("testers.json"), "utf8")), []);
     return;
@@ -437,8 +462,8 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
     const at = write(join(scratch, name), {
       docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
       log: "",
-      "tisty/templates/plugin/tisty/check.mjs": "Tisty's own",
-      "source/tisty/check.mjs": "the author's",
+      "tisty/templates/plugin/sdk/check.mjs": "Tisty's own",
+      "source/sdk/check.mjs": "the author's",
       "source/package-lock.json": lock(version),
     });
     chmodSync(join(at, "docker"), 0o755);
@@ -449,13 +474,13 @@ test("nothing of the author's runs while there is a network", onUnix, () => {
   };
   const { at, status, runs } = said("repeated", "1.65.2");
   assert.equal(status, 0);
-  assert.equal(readFileSync(join(at, "work/plugin/tisty/check.mjs"), "utf8"), "Tisty's own");
+  assert.equal(readFileSync(join(at, "work/plugin/sdk/check.mjs"), "utf8"), "Tisty's own");
   const [installing, browser, tests] = runs;
   assert.equal(runs.length, 3);
   assert.match(installing, /--network bridge .* npm ci --ignore-scripts /);
   assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
   assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
-  assert.match(tests, /--network none .* node tisty\/check\.mjs$/);
+  assert.match(tests, /--network none .* node sdk\/check\.mjs$/);
   for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
     const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
     assert.deepEqual([refused.status, refused.runs], [1, []]);
@@ -487,11 +512,11 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   const { commit, env } = remote("resolved-remote", "v1.0.0");
   const tisty = write(join(scratch, "resolved"), community("kanban", {}, { commit }));
   const named = { ...env, ID: "kanban", VERSION: "1.0.0", COMMIT: commit };
-  const theirs = { "repos/ana/kanban": ["7"] };
+  const theirs = { "repos/ana/kanban": ["7 55"] };
   const free = answering("gh-free", theirs);
   const said = run("resolve.mjs", [tisty], free, named);
   assert.equal(said.status, 0, said.stderr);
-  assert.equal(readFileSync(join(free, "output"), "utf8"), "repository=ana/kanban\nrepositoryId=7\npath=.\n");
+  assert.equal(readFileSync(join(free, "output"), "utf8"), "account=ana\nrepository=ana/kanban\nrepositoryId=7\npath=.\n");
   const why = (at, more) => run("resolve.mjs", [tisty], at, { ...named, ...more }).stderr;
   assert.match(why(free, { COMMIT }), /Tisty now names/);
   assert.match(why(free, { ID: "other" }), /names no plugin/);
@@ -499,7 +524,8 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   assert.match(why(taken), /published already/);
   assert.equal(run("resolve.mjs", [tisty], taken, { ...named, AGAIN: "true" }).status, 0);
   assert.match(why(free, { AGAIN: "true" }), /never published/);
-  assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8"] })), /is not the one its source.json names/);
+  assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8 55"] })), /is not the one its source.json names/);
+  assert.match(why(answering("gh-sold", { "repos/ana/kanban": ["7 56"] })), /is not of the account its source.json names/);
   const later = write(join(scratch, "resolved-later"), community("kanban", { version: "1.0.1" }, { commit }));
   assert.match(run("resolve.mjs", [later], free, { ...named, VERSION: "1.0.1" }).stderr, /the tag v1.0.1 .* does not name that commit/);
 });
@@ -536,16 +562,20 @@ process.stdout.write(answer);
   return at;
 };
 const logged = (at) => readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-const contents = (name, ref) => `GET repos/rgdevment/Tisty/contents/community-plugins/kanban/${name}.json?ref=${ref}`;
-const PULLS = "GET repos/rgdevment/Tisty/pulls";
+const contents = (name, ref) => `GET repos/rgment-dev/Tisty/contents/community-plugins/ana/kanban/${name}.json?ref=${ref}`;
+const TREE = "GET repos/rgment-dev/Tisty/git/trees/main:community-plugins?recursive=1";
+const TWICE = "ana\nana/kanban\neva\neva/kanban\n";
+const THEIRS = "GET repos/ana/kanban";
+const PULLS = "GET repos/rgment-dev/Tisty/pulls";
 const RUNS = "GET repos/o/r/actions/workflows/proposal.yml/runs?per_page=100";
 const RESULT = `GET repos/o/r/contents/${resultAt(PROPOSED)}?ref=results`;
 const opened = {
   [`${PULLS}?state=open&base=main&per_page=100`]: `7 ${HEAD}\n8 ${COMMIT}\n`,
-  [`${PULLS}/7/files?per_page=100`]: "added community-plugins/kanban/manifest.json\nadded community-plugins/kanban/source.json\n",
+  [`${PULLS}/7/files?per_page=100`]: "added community-plugins/ana/kanban/manifest.json\nadded community-plugins/ana/kanban/source.json\n",
   [`${PULLS}/8/files?per_page=100`]: "modified README.md\n",
   [contents("manifest", HEAD)]: MANIFEST,
-  [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT, repositoryId: 7 }),
+  [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 }),
+  [TREE]: "ana\nana/kanban\n",
   [RUNS]: "",
 };
 
@@ -576,16 +606,17 @@ test("a proposal is checked once under each set of rules, and again when nothing
   };
   assert.equal(started("no-proof", lacking()), 0);
   assert.equal(started("no-proof-nor-antivirus", lacking("antivirus")), 1);
+  assert.equal(started("taken", { [TREE]: TWICE }), 0);
   const at = gh("named", opened);
   run("proposals.mjs", [], at);
-  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);
+  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);
 });
 
 test("a version that cannot be one is answered before anything of it is built", onUnix, () => {
   const refs = "GET repos/o/r/git/matching-refs/tags/kanban-v1.1.0";
   const said = (name, more, env = {}) => {
     const at = gh(name, { ...opened, [refs]: "", "GET repos/o/r/git/matching-refs/tags/kanban-v": "", ...more });
-    const it = run("proposal.mjs", [], at, { ID: "kanban", HEAD, ...env });
+    const it = run("proposal.mjs", [], at, { ACCOUNT: "ana", ID: "kanban", HEAD, ...env });
     return it.status === 0 ? readFileSync(join(at, "output"), "utf8") : it.stderr;
   };
   const merged = (version) => ({ [contents("manifest", "main")]: JSON.stringify({ id: "kanban", version }) });
@@ -594,15 +625,19 @@ test("a version that cannot be one is answered before anything of it is built", 
   assert.match(lower, new RegExp(`manifest=${PROPOSED.manifest}\n`));
   assert.match(lower, /owner=new\n/);
   assert.match(lower, /^repositoryId=7$/m);
-  const owned = (repositoryId) => ({ ...merged("1.1.0"), [contents("source", "main")]: JSON.stringify({ repositoryId }) });
+  const owned = (repositoryId, accountId = 55) => ({ ...merged("1.1.0"), [contents("source", "main")]: JSON.stringify({ repositoryId, accountId }) });
   assert.match(said("same", owned(7)), /owner=same\n/);
   assert.match(said("changed", owned(8)), /owner=changed\n/);
+  assert.match(said("sold", owned(7, 54)), /owner=changed\n/);
+  assert.match(said("taken", { [TREE]: TWICE }), /verdict=failed\nsaid=that id is in community-plugins\/eva\/ already\n/);
+  assert.match(said("not-theirs", { [THEIRS]: "7 56\n" }), /verdict=failed\nsaid=its repository is not of the account its source.json names\n/);
   const published = { ...merged("1.1.0"), "GET repos/o/r/git/matching-refs/tags/kanban-v": "refs/tags/kanban-v1.0.0\n" };
   assert.match(said("left", published), /owner=changed\n/);
   assert.match(said("alike", { ...published, "GET repos/o/r/git/matching-refs/tags/kanban-v": "refs/tags/kanban-v2-v1.0.0\n" }), /owner=new\n/);
   assert.match(said("again", { [refs]: "refs/tags/kanban-v1.1.0\n" }), /verdict=failed\nsaid=that version was published already/);
   assert.match(said("branch", {}, { HEAD: "main" }), /is not a whole commit/);
-  assert.match(said("climb", {}, { ID: "../x" }), /is not an id/);
+  assert.match(said("climb", {}, { ID: "../x" }), /is not an account and an id/);
+  assert.match(said("climbing-account", {}, { ACCOUNT: ".." }), /is not an account and an id/);
 });
 
 test("the result names what it judged, and a check that never told is not a pass", onUnix, () => {
@@ -627,6 +662,20 @@ test("the result names what it judged, and a check that never told is not a pass
     [1, "kanban", "1.1.0", PROPOSED.manifest, COMMIT, rules(), "passed", "risky", "p", 12, "https://run"],
   );
   assert.equal(told("silent", {}, null).result.verdict, "unfinished");
+  const before = (tisty) => ({ [RESULT]: JSON.stringify({ sha: "old", verdict: "passed", tisty }) });
+  const late = { VERDICT: "failed", SAID: "its repository is not of the account its source.json names" };
+  const kept = gh("kept", { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...before(rules()) });
+  const stood = run("result.mjs", [join(kept, "none.json")], kept, { ...env, ...late });
+  assert.equal(stood.status, 0, stood.stderr);
+  assert.match(stood.stdout, /it passed by the same rules, and that stands/);
+  assert.deepEqual(logged(kept), []);
+  assert.equal(told("outdated", late, null, before(COMMIT)).result.verdict, "failed");
+  const copy = write(join(scratch, "copied"), { "withdrawn.json": [{ id: "kanban", versions: ["*"] }], "tisty.commit": rules() });
+  cpSync(here("scripts"), join(copy, "scripts"), { recursive: true });
+  const gone = gh("withdrawn-later", { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...before(rules()) });
+  const replaced = run(pathToFileURL(join(copy, "scripts/result.mjs")), [join(gone, "none.json")], gone, { ...env, ...late });
+  assert.equal(replaced.status, 0, replaced.stderr);
+  assert.equal(logged(gone).length, 1);
   const no = told("refused", { VERDICT: "failed", SAID: "that version was withdrawn" }, null).result;
   assert.deepEqual([no.verdict, no.class, no.checks[0].said], ["failed", null, "that version was withdrawn"]);
   const first = told("first", {}, report, {
@@ -641,27 +690,31 @@ test("the result names what it judged, and a check that never told is not a pass
 
 test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
   const [MERGED, BEFORE] = ["c".repeat(40), "d".repeat(40)];
+  const { commit, env: theirs } = remote("approved-remote", "v1.1.0");
+  const result = `GET repos/o/r/contents/${resultAt({ ...PROPOSED, commit })}?ref=results`;
   const manifest = join(write(join(scratch, "approved"), { "manifest.json": MANIFEST }), "manifest.json");
-  const source = (repositoryId) => JSON.stringify({ commit: COMMIT, repositoryId });
-  const REVIEWS = "GET repos/rgdevment/Tisty/pulls/7/reviews?per_page=100";
+  const source = (repositoryId, accountId = 55) => JSON.stringify({ commit, repositoryId, accountId });
+  const REVIEWS = "GET repos/rgment-dev/Tisty/pulls/7/reviews?per_page=100";
   const [mario] = JSON.parse(readFileSync(here("moderators.json"), "utf8"));
   const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
   const good = {
-    [RESULT]: JSON.stringify({ verdict: "passed", print: "p" }),
-    "GET repos/rgdevment/Tisty/commits?sha=main&path=community-plugins/kanban&per_page=1": `${MERGED} 1 ${BEFORE}\n`,
+    [result]: JSON.stringify({ verdict: "passed", print: "p" }),
+    "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/kanban&per_page=1": `${MERGED} 1 ${BEFORE}\n`,
     [contents("manifest", MERGED)]: MANIFEST,
     [contents("source", MERGED)]: source(7),
     [contents("manifest", HEAD)]: MANIFEST,
     [contents("source", HEAD)]: source(7),
     [contents("source", BEFORE)]: source(7),
-    [`GET repos/rgdevment/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} 55\n`,
+    [TREE]: "ana\nana/kanban\n",
+    [THEIRS]: "7 55\n",
+    [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} 55\n`,
     [`${PULLS}/7/files?per_page=100`]: opened[`${PULLS}/7/files?per_page=100`],
     ...reviews([mario.id, "APPROVED"]),
   };
   let count = 0;
   const said = (more = {}, env = {}) => {
     const at = gh(`approved-${(count += 1)}`, { ...good, ...more });
-    const it = run("approved.mjs", [manifest], at, { ID: "kanban", VERSION: "1.1.0", COMMIT, CLASS: "risky", PRINT: "p", ...env });
+    const it = run("approved.mjs", [manifest], at, { ...theirs, ACCOUNT: "ana", ID: "kanban", VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", ...env });
     return it.status === 0 ? it.stdout : `x ${it.stderr}`;
   };
   const none = reviews();
@@ -672,6 +725,13 @@ test("what needs a moderator is not signed without one, on the very commit that 
   assert.match(said(none, { CLASS: "critical" }), /x .*no moderator approved/);
   assert.match(said({ ...none, ...other }, { CLASS: "minimal" }), /x .*no moderator approved/);
   assert.match(said(other, { CLASS: "minimal" }), /ok a moderator approved/);
+  const sold = { [contents("source", BEFORE)]: source(7, 54) };
+  assert.match(said({ ...none, ...sold }, { CLASS: "minimal" }), /x .*no moderator approved/);
+  assert.match(said(sold, { CLASS: "minimal" }), /ok a moderator approved/);
+  assert.match(said({ [THEIRS]: "7 56\n" }), /x .*not of the account/);
+  assert.match(said({ [TREE]: TWICE }), /x .*that id is in community-plugins\/eva\/ already/);
+  const eva = "modified community-plugins/eva/kanban/manifest.json\n";
+  assert.match(said({ [`${PULLS}/7/files?per_page=100`]: eva }), /x .*did more than propose/);
   for (const wrong of [
     [[99, "APPROVED"]],
     [[mario.id, "APPROVED", COMMIT]],
@@ -682,14 +742,14 @@ test("what needs a moderator is not signed without one, on the very commit that 
   }
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "COMMENTED"])), /ok a moderator/);
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "CHANGES_REQUESTED"])), /x .*asked for changes/);
-  const by = (author) => ({ [`GET repos/rgdevment/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} ${author}\n` });
+  const by = (author) => ({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} ${author}\n` });
   assert.match(said(by(mario.id)), /x .*no moderator approved/);
-  assert.match(said({ [`GET repos/rgdevment/Tisty/commits/${MERGED}/pulls`]: "" }), /x .*no pull request/);
+  assert.match(said({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: "" }), /x .*no pull request/);
   assert.match(said({ [contents("source", HEAD)]: source(9) }), /x .*is not the last one/);
   assert.match(said({ [`${PULLS}/7/files?per_page=100`]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
   assert.match(said({}, { PRINT: "q" }), /x .*is not the one checked/);
-  assert.match(said({ [RESULT]: undefined }), /x .*does not say it passed/);
-  assert.match(said({ [RESULT]: JSON.stringify({ verdict: "failed", print: "p" }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
+  assert.match(said({ [result]: undefined }), /x .*does not say it passed/);
+  assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p" }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
   assert.match(said({}, { VERSION: "1.0.0" }), /x .*names another version/);
 });
 

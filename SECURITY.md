@@ -10,7 +10,7 @@
 - a plugin that does harm, or something other than it says: subject `[PLUGIN]`,
   with its name and version;
 - a vulnerability in Tisty itself:
-  [its own policy](https://github.com/rgdevment/Tisty/blob/main/SECURITY.md).
+  [its own policy](https://github.com/rgment-dev/Tisty/blob/main/SECURITY.md).
 
 You will get an acknowledgement within 48 hours.
 
@@ -39,7 +39,8 @@ You will get an acknowledgement within 48 hours.
 - **The key here only reaches the community's plugins.** Tisty never takes from
   it one under a name of Tisty's own, nor one that may change Tisty itself.
 - **A plugin stays its author's.** Its repository is held by the number GitHub
-  gives it, each version by its tag, and moving it needs a moderator.
+  gives it, its author by the one of their account and each version by its tag.
+  Passing either to another needs a moderator.
 - **What a proposal says before it is merged signs nothing.** Its result is only
   told. The version is built and checked again from what was merged.
 - **No job shares a cache with another**, actions are pinned by commit, and

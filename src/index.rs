@@ -1,11 +1,13 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use semver::Version;
 use serde::Deserialize;
 use tisty_plugin::archive::{LIMITS, contents};
 use tisty_plugin::directory::{
-    self, Directory, Entry, Index, Reason, Shown, Withdrawn, delivered, to_sign,
+    self, Directory, Entry, Index, Reason, Release, Shown, Withdrawn, delivered, to_sign,
 };
+use tisty_plugin::manifest::{Manifest, Permission};
 use tisty_plugin::package::{MANIFEST, sha256};
 use tisty_plugin::sealed::Sealed;
 
@@ -14,7 +16,7 @@ use crate::keys::Held;
 use crate::package::admitted;
 
 const EVERY: &str = "*";
-const MOST_PRINTS: usize = 200;
+const MOST_VERSIONS: usize = 10;
 
 pub struct Published {
     pub zip: Vec<u8>,
@@ -67,68 +69,83 @@ pub fn offered(
     repository: &str,
     held: &Held,
 ) -> Result<Offered, String> {
-    let mut versions: BTreeMap<String, Vec<(Version, &Published)>> = BTreeMap::new();
+    let mut plugins: BTreeMap<String, Vec<(Stated, &Published)>> = BTreeMap::new();
     for one in published {
-        let said = named(&one.zip)?;
+        let said = stated(&one.zip)?;
         if !is_withdrawn(&said.id, &said.version.to_string(), withdrawn) {
-            let each = versions.entry(said.id).or_default();
-            each.push((said.version, one));
+            plugins
+                .entry(said.id.clone())
+                .or_default()
+                .push((said, one));
         }
     }
     let mut offered = Offered::default();
-    for (id, mut each) in versions {
-        each.sort_by(|(a, _), (b, _)| b.cmp(a));
-        let mut each = each.into_iter();
-        let Some((version, newest)) = each.next() else {
-            continue;
-        };
-        match entry(newest, repository, held) {
-            Ok(mut entry) => {
-                let older = each.filter_map(|(_, one)| {
-                    let admission = admitted(&one.zip, one.seal.as_deref()?, held.trust());
-                    admission.ok().map(|it| it.print().to_owned())
-                });
-                entry.prints.extend(older.take(MOST_PRINTS - 1));
-                offered.entries.push(entry);
+    for (id, mut each) in plugins {
+        each.sort_by_key(|(said, _)| Reverse((said.version.pre.is_empty(), said.version.clone())));
+        let mut entry: Option<Entry> = None;
+        for (said, one) in each {
+            let kept = entry.as_ref().map_or(0, |it| it.versions.len());
+            if kept == MOST_VERSIONS {
+                break;
             }
-            Err(why) => offered.left_out.push(format!("{id} {version}: {why}")),
+            let version = said.version.clone();
+            match released(said, one, repository, held) {
+                Ok((manifest, release)) => entry
+                    .get_or_insert_with(|| Entry {
+                        id: id.clone(),
+                        name: manifest.name,
+                        description: Some(manifest.description),
+                        tags: Vec::new(),
+                        versions: Vec::new(),
+                    })
+                    .versions
+                    .push(release),
+                Err(why) => offered.left_out.push(format!("{id} {version}: {why}")),
+            }
         }
+        offered.entries.extend(entry);
     }
     Ok(offered)
 }
 
 #[derive(Deserialize)]
-struct Named {
+struct Stated {
     id: String,
     version: Version,
+    platforms: Vec<String>,
 }
 
-fn named(bytes: &[u8]) -> Result<Named, String> {
+fn stated(bytes: &[u8]) -> Result<Stated, String> {
     let files = contents(bytes, LIMITS).map_err(|e| e.to_string())?;
     let manifest = files.get(MANIFEST).ok_or("a package has no manifest")?;
     serde_json::from_slice(manifest).map_err(|e| e.to_string())
 }
 
-fn entry(one: &Published, repository: &str, held: &Held) -> Result<Entry, String> {
+fn released(
+    said: Stated,
+    one: &Published,
+    repository: &str,
+    held: &Held,
+) -> Result<(Manifest, Release), String> {
     let seal = one.seal.as_deref().ok_or("its release carries no seal")?;
     let admission = admitted(&one.zip, seal, held.trust())?;
-    let said = admission.manifest();
+    let manifest = admission.manifest().clone();
     let version = said.version.to_string();
-    Ok(Entry {
-        id: said.id.clone(),
-        name: said.name.clone(),
+    let release = Release {
         zip: address(repository, &said.id, &version),
         version,
-        description: Some(said.description.clone()),
-        tags: Vec::new(),
-        permissions: shown(&said.permissions),
+        api: manifest.api.to_string(),
+        tisty: manifest.tisty.to_string(),
+        platforms: said.platforms,
+        permissions: shown(&manifest.permissions),
         sha256: sha256(&one.zip),
         size: one.zip.len() as u64,
-        prints: vec![admission.print().to_owned()],
-    })
+        print: admission.print().to_owned(),
+    };
+    Ok((manifest, release))
 }
 
-fn shown(asked: &[tisty_plugin::manifest::Permission]) -> Vec<Shown> {
+fn shown(asked: &[Permission]) -> Vec<Shown> {
     let mut shown: Vec<Shown> = Vec::new();
     for one in asked {
         let said = Shown {
@@ -197,15 +214,17 @@ pub fn signed(
 pub fn read(bytes: &[u8], published: &[Published], held: &Held) -> Result<Directory, String> {
     let directory = opened(bytes, held)?;
     for entry in &directory.entries {
-        let one = published
-            .iter()
-            .find(|one| delivered(entry, &one.zip))
-            .ok_or(format!(
-                "no package here is the {} {} the index names",
-                entry.id, entry.version
-            ))?;
-        let seal = one.seal.as_deref().ok_or("a package came with no seal")?;
-        admitted(&one.zip, seal, held.trust())?;
+        for release in &entry.versions {
+            let one = published
+                .iter()
+                .find(|one| delivered(release, &one.zip))
+                .ok_or(format!(
+                    "no package here is the {} {} the index names",
+                    entry.id, release.version
+                ))?;
+            let seal = one.seal.as_deref().ok_or("a package came with no seal")?;
+            admitted(&one.zip, seal, held.trust())?;
+        }
     }
     Ok(directory)
 }

@@ -71,7 +71,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (stage === "locked") {
     wrong = loose(lock, readdirSync(folder));
   } else {
-    const { LICENCES } = await import(pathToFileURL(join(tisty, "templates/plugin/tisty/deps.mjs")));
+    const { LICENCES } = await import(pathToFileURL(join(tisty, "templates/plugin/sdk/deps.mjs")));
     const at = (path) => join(folder, path, "package.json");
     wrong = misnamed(json(join(folder, "package.json")), lock, (path) => (existsSync(at(path)) ? json(at(path)) : null), LICENCES);
   }

@@ -3,18 +3,18 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asked, ofTag, wanted } from "./wanted.mjs";
+import { asked, folderOf, ofTag, TISTY, wanted } from "./wanted.mjs";
 
-export const TISTY = "rgdevment/Tisty";
 export const RESULTS = "results";
 const FILES = ["manifest.json", "source.json"];
-const ONE = /^community-plugins\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:manifest|source)\.json$/;
+const ONE = /^community-plugins\/([a-z0-9-]{1,39})\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:manifest|source)\.json$/;
 
 export const rules = () => readFileSync(new URL("../tisty.commit", import.meta.url), "utf8").trim();
 
 export function proposing(files) {
-  const ids = files.map(({ status, path }) => (["added", "modified"].includes(status) ? ONE.exec(path)?.[1] : undefined));
-  return ids.length > 0 && ids.every((id) => id && id === ids[0]) ? ids[0] : null;
+  const found = files.map(({ status, path }) => (["added", "modified"].includes(status) ? ONE.exec(path) : null));
+  const [, account, id] = found[0] ?? [];
+  return id && found.every((one) => one?.[1] === account && one[2] === id) ? { account, id } : null;
 }
 
 export function file(repository, path, ref) {
@@ -25,15 +25,16 @@ export function file(repository, path, ref) {
   throw new Error(String(said.stderr).trim());
 }
 
-export function proposed(id, head) {
-  if (!ONE.test(`community-plugins/${id}/source.json`)) throw new Error(`${id} is not an id`);
+export function proposed({ account, id }, head) {
+  const where = folderOf({ account, id });
+  if (!ONE.test(`${where}/source.json`)) throw new Error(`${account}/${id} is not an account and an id`);
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error(`${head} is not a whole commit`);
   const at = mkdtempSync(join(tmpdir(), "proposed-"));
   try {
-    const folder = join(at, "community-plugins", id);
+    const folder = join(at, where);
     mkdirSync(folder, { recursive: true });
     const bytes = FILES.map((name) => {
-      const said = file(TISTY, `community-plugins/${id}/${name}`, head);
+      const said = file(TISTY, `${where}/${name}`, head);
       if (said === null) throw new Error(`${id}: it has no ${name}`);
       writeFileSync(join(folder, name), said);
       return said;
@@ -48,9 +49,13 @@ export function proposed(id, head) {
 
 export const resultAt = ({ id, manifest, commit }) => `${id}/${manifest}-${commit}.json`;
 
-export function owner({ id, version, repositoryId }, ref) {
-  const said = file(TISTY, `community-plugins/${id}/source.json`, ref);
-  if (said !== null) return JSON.parse(said).repositoryId === repositoryId ? "same" : "changed";
+export function owner(one, ref) {
+  const { id, version, repositoryId, accountId } = one;
+  const said = file(TISTY, `${folderOf(one)}/source.json`, ref);
+  if (said !== null) {
+    const was = JSON.parse(said);
+    return was.repositoryId === repositoryId && was.accountId === accountId ? "same" : "changed";
+  }
   const before = asked(`git/matching-refs/tags/${id}-v`, ".[].ref").map((ref) => ofTag(ref.slice("refs/tags/".length)));
   return before.some((one) => one?.id === id && one.version !== version) ? "changed" : "new";
 }
@@ -69,7 +74,7 @@ export function told(one) {
 export function open() {
   return asked("pulls?state=open&base=main&per_page=100", '.[] | select(.draft | not) | "\\(.number) \\(.head.sha)"', TISTY)
     .map((line) => line.split(" "))
-    .map(([number, head]) => ({ number, head, id: proposing(touched(number)) }))
+    .map(([number, head]) => ({ number, head, ...proposing(touched(number)) }))
     .filter((one) => one.id);
 }
 

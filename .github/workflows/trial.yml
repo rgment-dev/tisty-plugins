@@ -43,7 +43,7 @@ jobs:
     needs: tools
     uses: ./.github/workflows/check.yml
     with:
-      repository: rgdevment/Tisty
+      repository: rgment-dev/Tisty
       repository-id: ""
       commit: ${{ needs.tools.outputs.tisty }}
       path: templates/plugin
@@ -79,6 +79,4 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: tisty
       - run: scripts/broken.sh tisty "$RUNNER_TEMP/broken"

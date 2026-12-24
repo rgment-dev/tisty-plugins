@@ -8,12 +8,12 @@ use tisty_directory::key::{Signer, made};
 use tisty_directory::keys::{Change, Held, next, write_roots};
 use tisty_directory::package::{Contents, admitted, packed, zipped};
 use tisty_directory::sign::{Checked, sealed};
-use tisty_plugin::directory::{Index, delivered};
+use tisty_plugin::directory::{Index, Release, Shown, delivered};
 use tisty_plugin::package::sha256;
 use tisty_plugin::trust::Provenance;
 use tisty_plugin::{RESERVED_IDS, Refusal};
 
-const REPOSITORY: &str = "rgdevment/tisty-plugins";
+const REPOSITORY: &str = "rgment-dev/tisty-plugins";
 const NOW: u64 = 1_800_000_000;
 
 struct Made {
@@ -149,7 +149,7 @@ fn index(
 }
 
 const NETWORK: &str =
-    r#"{"id":"network","required":true,"why":"Fetch the board.","hosts":["example.com"]}"#;
+    r#"{"id":"network.fetch","required":true,"why":"Fetch the board.","hosts":["example.com"]}"#;
 const PROCESSES: &str = r#"{"id":"processes.run","required":true,"why":"Run it."}"#;
 
 #[test]
@@ -239,15 +239,85 @@ fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
     let entry = &directory.entries[0];
     assert_eq!(directory.issued, NOW);
     assert_eq!(
-        (entry.id.as_str(), entry.version.as_str()),
-        ("kanban-board", "1.0.0")
+        (entry.id.as_str(), entry.name.as_str()),
+        ("kanban-board", "Kanban")
     );
-    assert_eq!(entry.zip, address(REPOSITORY, "kanban-board", "1.0.0"));
-    assert!(delivered(entry, &published[0].zip));
+    assert_eq!(entry.description.as_deref(), Some("A board."));
     let seal = published[0].seal.as_deref().unwrap();
     let admission = admitted(&published[0].zip, seal, held.trust()).unwrap();
     assert_eq!(admission.provenance(), Provenance::Listed);
-    assert_eq!(entry.prints, [admission.print()]);
+    assert_eq!(
+        entry.versions,
+        [Release {
+            version: "1.0.0".to_owned(),
+            api: "1.0.0".to_owned(),
+            tisty: ">=1.60.0".to_owned(),
+            platforms: vec!["windows".to_owned(), "macos".to_owned()],
+            permissions: Vec::new(),
+            zip: address(REPOSITORY, "kanban-board", "1.0.0"),
+            sha256: sha256(&published[0].zip),
+            size: published[0].zip.len() as u64,
+            print: admission.print().to_owned(),
+        }]
+    );
+    assert!(delivered(&entry.versions[0], &published[0].zip));
+}
+
+#[test]
+fn a_release_shows_the_permissions_its_manifest_asks_for() {
+    let held = held(&MADE.first);
+    let asking = case("kanban-board", "1.0.0", NETWORK);
+    let approved = Checked {
+        approved: true,
+        ..asking.checked()
+    };
+    let seal = sealed(&asking.bytes, &approved, &held, &signer("community")).unwrap();
+    let published = [Published {
+        zip: asking.bytes,
+        seal: Some(seal),
+    }];
+
+    let offered = offered(&published, &[], REPOSITORY, &held).unwrap();
+
+    assert_eq!(
+        offered.entries[0].versions[0].permissions,
+        [Shown {
+            id: "network.fetch".to_owned(),
+            required: true
+        }]
+    );
+}
+
+#[test]
+fn a_space_in_a_manifest_does_not_stop_the_index() {
+    let held = held(&MADE.first);
+    let manifest = String::from_utf8(written("kanban-board", "1.0.0", "MIT", ""))
+        .unwrap()
+        .replace(r#"">=1.60.0""#, r#"" >= 1.60.0""#)
+        .into_bytes();
+    let bytes = zipped(&files(&manifest)).unwrap();
+    let spaced = Case {
+        sha256: sha256(&bytes),
+        manifest,
+        bytes,
+    };
+    let published = [spaced.published(&held, "community")];
+
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let directory = read(&index, &published, &held).unwrap();
+    assert_eq!(directory.entries[0].versions[0].tisty, ">=1.60.0");
+}
+
+#[test]
+fn an_index_naming_a_version_with_no_package_here_is_refused() {
+    let held = held(&MADE.first);
+    let published = [one("1.0.0"), one("1.1.0")];
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let why = read(&index, &published[1..], &held).unwrap_err();
+
+    assert!(why.contains("kanban-board 1.0.0"), "{why}");
 }
 
 #[test]
@@ -341,31 +411,59 @@ fn past_its_day_the_key_seals_nothing_and_says_so_two_months_before() {
     assert!(why.unwrap_err().contains("Expired"));
 }
 
+fn versions(published: &[Published], withdrawn: &str, held: &Held) -> Vec<String> {
+    let withdrawn = withdrawals(withdrawn.as_bytes()).unwrap();
+    offered(published, &withdrawn, REPOSITORY, held)
+        .unwrap()
+        .entries
+        .into_iter()
+        .flat_map(|one| one.versions)
+        .map(|one| one.version)
+        .collect()
+}
+
 #[test]
-fn the_index_offers_the_newest_version_that_was_not_withdrawn_and_prints_them_all() {
+fn the_index_offers_finished_versions_before_trial_ones_newest_first() {
+    let held = held(&MADE.first);
+    let published = ["1.9.0", "2.0.0-beta.1", "1.10.0", "2.0.0-rc.1", "1.2.0"].map(one);
+
+    assert_eq!(
+        versions(&published, "[]", &held),
+        ["1.10.0", "1.9.0", "1.2.0", "2.0.0-rc.1", "2.0.0-beta.1"]
+    );
+}
+
+#[test]
+fn the_index_offers_ten_versions_and_a_trial_one_takes_no_finished_place() {
+    let held = held(&MADE.first);
+    let mut published: Vec<Published> = (0..11).map(|at| one(&format!("1.{at}.0"))).collect();
+    published.push(one("2.0.0-beta.1"));
+    let newest_ten: Vec<String> = (1..11).rev().map(|at| format!("1.{at}.0")).collect();
+
+    assert_eq!(versions(&published, "[]", &held), newest_ten);
+
+    published[10].seal = None;
+    let next_ten: Vec<String> = (0..10).rev().map(|at| format!("1.{at}.0")).collect();
+    assert_eq!(versions(&published, "[]", &held), next_ten);
+}
+
+#[test]
+fn a_withdrawn_version_is_not_offered() {
     let held = held(&MADE.first);
     let published = ["1.9.0", "1.10.0", "1.2.0"].map(one);
-    let offered = |withdrawn: &str| {
-        let withdrawn = withdrawals(withdrawn.as_bytes()).unwrap();
-        offered(&published, &withdrawn, REPOSITORY, &held)
-            .unwrap()
-            .entries
-            .into_iter()
-            .map(|one| (one.version, one.prints.len()))
-            .collect::<Vec<_>>()
-    };
     let withdrawn = |versions: &str| {
         format!(
             r#"[{{"id":"kanban-board","versions":{versions},"reason":"security","why":"It sent notes away.","on":"2026-12-21"}}]"#
         )
     };
 
-    assert_eq!(offered("[]"), [("1.10.0".to_owned(), 3)]);
     assert_eq!(
-        offered(&withdrawn(r#"["1.10.0"]"#)),
-        [("1.9.0".to_owned(), 2)]
+        versions(&published, &withdrawn(r#"["1.10.0"]"#), &held),
+        ["1.9.0", "1.2.0"]
     );
-    assert!(offered(&withdrawn(r#"["*"]"#)).is_empty());
+    let none = withdrawals(withdrawn(r#"["*"]"#).as_bytes()).unwrap();
+    let offered = offered(&published, &none, REPOSITORY, &held).unwrap();
+    assert!(offered.entries.is_empty());
 }
 
 #[test]
@@ -382,7 +480,7 @@ fn what_was_withdrawn_goes_in_the_signed_index() {
 
     let index = indexed(
         entries,
-        withdrawn,
+        withdrawn.clone(),
         None,
         &published,
         &held,
@@ -390,11 +488,12 @@ fn what_was_withdrawn_goes_in_the_signed_index() {
     );
 
     let directory = read(&index.unwrap().unwrap(), &published, &held).unwrap();
-    assert!(directory.withdrawal("other-one", "3.0.0").is_some());
+    assert_eq!(directory.withdrawn, withdrawn);
+    assert!(directory.pauses("other-one", "3.0.0").is_some());
 }
 
 #[test]
-fn a_package_whose_seal_does_not_hold_leaves_its_plugin_out_and_nothing_else() {
+fn a_version_whose_seal_does_not_hold_is_left_out_alone() {
     let held = held(&MADE.first);
     let mut unsealed = one("1.1.0");
     unsealed.seal = None;
@@ -405,10 +504,19 @@ fn a_package_whose_seal_does_not_hold_leaves_its_plugin_out_and_nothing_else() {
 
     let offered = offered(&published, &[], REPOSITORY, &held).unwrap();
 
-    assert_eq!(offered.entries.len(), 1);
-    assert_eq!(offered.entries[0].id, "other-one");
+    let kept: Vec<_> = offered
+        .entries
+        .iter()
+        .flat_map(|one| {
+            one.versions
+                .iter()
+                .map(|release| (one.id.as_str(), release.version.as_str()))
+        })
+        .collect();
+    assert_eq!(kept, [("kanban-board", "1.0.0"), ("other-one", "1.0.0")]);
+    assert_eq!(offered.left_out.len(), 2);
     assert!(offered.left_out[0].contains("kanban-board 1.1.0: its release carries no seal"));
-    assert!(offered.left_out[1].contains("swapped-one"));
+    assert!(offered.left_out[1].contains("swapped-one 1.0.0"));
 }
 
 #[test]
@@ -440,7 +548,8 @@ fn after_a_leak_the_index_goes_out_at_once_and_each_plugin_comes_back_once_seale
     published[1] = case("kanban-board", "1.1.0", "").published(&after, "next");
     let whole = index(&published, &after, "next", Some(&empty)).unwrap();
     let entry = &read(&whole, &published, &after).unwrap().entries[0];
-    assert_eq!((entry.version.as_str(), entry.prints.len()), ("1.1.0", 1));
+    let again: Vec<_> = entry.versions.iter().map(|one| &one.version).collect();
+    assert_eq!(again, ["1.1.0"]);
 }
 
 #[test]

@@ -4,6 +4,10 @@ run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }}
 on:
   workflow_dispatch:
     inputs:
+      account:
+        description: The folder of its author in community-plugins/
+        required: true
+        type: string
       id:
         required: true
         type: string
@@ -43,6 +47,7 @@ jobs:
           persist-credentials: false
       - id: resolve
         env:
+          ACCOUNT: ${{ inputs.account }}
           ID: ${{ inputs.id }}
           HEAD: ${{ inputs.head }}
           GH_TOKEN: ${{ github.token }}

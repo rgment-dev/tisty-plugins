@@ -5,8 +5,8 @@ tisty=$1 source=$2 work=$3
 
 "$here/lay.sh" "$source" "$work"
 work=$(cd "$work" && pwd)
-rm -rf "$work/plugin/tisty"
-cp -R "$tisty/templates/plugin/tisty" "$work/plugin/tisty"
+rm -rf "$work/plugin/sdk"
+cp -R "$tisty/templates/plugin/sdk" "$work/plugin/sdk"
 mkdir -p "$work/kept" "$work/empty"
 playwright=$(jq -r '.packages["node_modules/playwright-core"].version // ""' "$work/plugin/package-lock.json")
 if ! [[ $playwright =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -25,4 +25,4 @@ contained() {
 }
 contained bridge "$work/plugin" npm ci --ignore-scripts --no-audit --no-fund
 contained bridge "$work/empty" npx --yes "playwright-core@$playwright" install chromium
-contained none "$work/plugin" env npm_config_offline=true node tisty/check.mjs
+contained none "$work/plugin" env npm_config_offline=true node sdk/check.mjs
