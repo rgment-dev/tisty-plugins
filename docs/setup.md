@@ -13,10 +13,11 @@ held.
    - *Restrict updates*, *Restrict deletions* and *Block force pushes*. The signer
      looks for these three and stops without them.
    - *Require signed commits*.
-   - *Bypass list*: *Repository admin*, which is you alone. It lets you merge.
-2. *New tag ruleset*, for `*`: *Restrict updates*, *Restrict deletions* and *Block
-   force pushes*, since a tag is what says a version was already published. Leave
-   the branch `results` out of both: a job writes there.
+   - *Bypass list*: *Repository admin*, which is you alone, as *Exempt*: the rules are
+     not run for you, so you can merge.
+2. *New tag ruleset*, for `*`, with the same *Bypass list*: *Restrict updates*,
+   *Restrict deletions* and *Block force pushes*, since a tag is what says a version
+   was already published. Leave the branch `results` out of both: a job writes there.
 3. See that the first one holds. It has to name `update`, `deletion` and
    `non_fast_forward`:
 
@@ -32,6 +33,7 @@ held.
    - *Pull requests*: *Collaborators only*, since the code comes in by them. A
      public repository can still be forked, and that is harmless: a fork has no
      secret, no environment and no release of this one.
+     Only squash merging, so that each one is a single commit of `main`.
    - *Issues*, *Discussions*, *Projects* and *Wiki* off.
    - *Releases*: immutable releases **off**. Withdrawing a plugin turns its release
      back into a draft, which an immutable one may not allow.
