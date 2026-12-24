@@ -169,7 +169,7 @@ computer that already has it.
 - `scripts/`: each step a workflow takes, so it also runs outside of one.
 - `officials.json`: whose account Tisty's own plugins are of, and the environment they
   are signed in.
-- `.github/workflows/`: `tests` is the one a plugin's repository calls, `proposals` finds what is proposed and `proposal` checks
+- `.github/workflows/`: `proposals` finds what is proposed and `proposal` checks
   one, `watch` finds what was merged, `plugin` publishes one version, `check` is
   what both are held to, `index` signs the index and withdraws, and `trial` runs
   the whole road on Tisty's template with a key that is thrown away, and on
