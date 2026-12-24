@@ -294,7 +294,8 @@ refreshes the explorer nor updates, what is left is the day the key runs out.
 
 *Actions › Publish a plugin › Run workflow*, with the `id`, `version` and
 `commit` that `main` of Tisty names, and *Seal again* ticked. It builds and checks
-that version once more from its source, holds it to the package already
-published, byte for byte, and replaces only the seal beside it. So it never takes
+that version once more from its source, but for the checks of its own repository,
+which GitHub may have deleted by then. It holds it to the package already
+published, byte for byte, before it signs, and replaces only the seal beside it. So it never takes
 the word of the key that leaked. Older versions are not sealed again: whoever has
 one is offered the newest.

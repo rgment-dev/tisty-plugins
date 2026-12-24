@@ -140,6 +140,9 @@ Each step of a workflow is a script, so it also runs outside of one.
 - Once a proposal lacks only this, it is not checked again until they ended well.
 - The trial has no repository of an author, so it asks for none, and nothing
   without them is signed.
+- GitHub deletes old checks, and a version is sealed again years later. So sealing
+  again asks for none: it has to be the package already published, byte by byte, and
+  that is seen before it is signed.
 - The trial also reads every workflow with zizmor, and stops at anything from
   medium up.
 
@@ -188,8 +191,8 @@ Each step of a workflow is a script, so it also runs outside of one.
   a leaked key may have left it.
 - A package that can no longer be read, or that the app would not show, is left out
   and told, and never the rest: the withdrawals go out with that same index.
-- A withdrawn release is hidden only once the index stopped naming it.
-- It is read back as the app reads it before it is published.
 - GitHub does not let a job make a release at a commit whose workflows are not those
   of `main`, and a run may have waited while they changed. Then it is made at `main`,
   and the record of the signature says which commit signed it.
+- A withdrawn release is hidden only once the index stopped naming it.
+- It is read back as the app reads it before it is published.

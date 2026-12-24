@@ -340,7 +340,7 @@ test("the index takes only the releases that are of a plugin", onUnix, () => {
 
 test("nothing is signed unless its own repository ended well", () => {
   const { sign } = Object.fromEntries(readFileSync(here(".github/workflows/plugin.yml"), "utf8").split(/^  (?=\w+:$)/m).map((job) => [job.split(":")[0], job]));
-  assert.match(sign, /^    if: .*&& needs\.check\.outputs\.tested == 'passed'$/m);
+  assert.match(sign, /^    if: .*&& \(inputs\.again \|\| needs\.check\.outputs\.tested == 'passed'\)$/m);
 });
 
 const remote = (name, tag) => {
@@ -1179,6 +1179,14 @@ test("a release is made at the commit of the run while main has the same workflo
   assert.equal(target("target-other", ["README.md", "scripts/a.mjs"]), COMMIT);
   assert.equal(target("target-workflow", ["README.md", ".github/workflows/check.yml"]), "main");
   assert.equal(target("target-many", Array.from({ length: 300 }, (_, at) => `${at}.md`)), "main");
+});
+
+test("what is sealed again is held to the published package before it is signed, and asks for no check of its author", () => {
+  const { check, sign } = jobsOf("plugin.yml");
+  assert.match(check, /^ {6}repository-id: \$\{\{ !inputs\.again && needs\.resolve\.outputs\.repositoryId \|\| '' \}\}$/m);
+  const steps = sign.split(/^ {6}- /m);
+  const held = steps.findIndex((one) => /^if: inputs\.again\n/.test(one) && /sha256sum --check$/m.test(one));
+  assert.ok(held > 0 && held < steps.findIndex((one) => one.includes("tisty-directory seal")));
 });
 
 const dockering = (name, script) => {
