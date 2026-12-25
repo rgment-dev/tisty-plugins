@@ -198,6 +198,13 @@ nothing to do with it until a check here uses it.
 First, see how well DeepSeek reads: in the private repository, *Actions › Rehearse the
 review › Run workflow*. It costs less than 5 dollars.
 
+Then, in Tisty: a label called `plugin: run`, and a repository variable
+`COMMUNITY_PLUGINS` with the value `on`. Without the variable, putting the label leaves no
+comment, and nothing is checked. Tisty takes no plugin in by itself until its `main` has
+`PLUGIN_TERMS.md`.
+
+And here:
+
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_CHECKING` with the value `on`. From then on each pull request of Tisty
 that proposes a plugin is checked in its turn, and its result goes to the branch
