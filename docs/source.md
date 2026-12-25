@@ -48,6 +48,8 @@ package.
   something, whatever it is, it goes to a person at once. If not, and no other can be read, it
   is `unfinished` and a person has to look, since what the author wrote may have caused it. The
   same goes for one that runs out of time every time. All that it said is kept in `<answers>`.
+- When an answer ends before its list, what the model thought is what it said. Beside a list
+  it does not count, since it thinks of what it then rules out, nor when DeepSeek went down.
 - What it prints and gives to the next step is public, so it has only the verdict, whether a
   person has to look and a fixed phrase, the same whatever the cause.
 - The cause, the tokens and the cost are only in `<answers>`, which is private: it is no

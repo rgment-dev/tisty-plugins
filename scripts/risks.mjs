@@ -58,7 +58,7 @@ function again(text, print) {
 function isTold(content) {
   const said = content.replaceAll(/\\u([0-9a-f]{4})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
   const left = said.replaceAll(/```json\b/g, " ").replaceAll(/"?\brisks\b"?\s*:(?:\s*false\b)?/g, " ").replaceAll(/\bnull\b/g, " ");
-  return /\[\s*[^\]\s]/.test(said) || /[^\s{}[\],:"`]/.test(left);
+  return /\[(?!\s*\])/.test(said) || /[^\s{}[\],:"`]/.test(left);
 }
 
 function parsed({ content, finish, sent }, { text, lines, kinds }) {
@@ -77,10 +77,21 @@ function parsed({ content, finish, sent }, { text, lines, kinds }) {
 function read(answer, question) {
   const { risks, why } = parsed(answer, question);
   if (risks) return { risks };
-  const broken = answer.content;
+  const isDown = answer.finish === "insufficient_system_resource";
+  const isNone = /\[\s*\]/.test(answer.content);
+  const broken = isDown || isNone ? answer.content : [answer.content, answer.thought].filter((one) => one.trim()).join("\n");
   if (isTold(broken)) return { broken, risks: [{ kind: "other", file: null, line: null, why: plain(`${why}, and it tells of something: ${broken}`, LONGEST_WHY) }] };
-  return { why, broken: answer.finish === "insufficient_system_resource" ? undefined : broken, again: true };
+  return { why, broken: isDown ? undefined : broken, again: true };
 }
+
+const textOf = (said) => (typeof said === "string" ? said : JSON.stringify(said));
+const json = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 
 async function ask(always, question, key, { api, wait, now, patience }) {
   const body = JSON.stringify({
@@ -110,13 +121,16 @@ async function ask(always, question, key, { api, wait, now, patience }) {
     }).catch(cut);
     if (!answer) return isCut ? late : { why: "DeepSeek did not answer", again: true };
     if (!answer.ok) return { why: `DeepSeek answered ${answer.status}`, again: AGAIN.has(answer.status) };
-    const said = await answer.json().catch(cut);
+    const text = await answer.text().catch(cut);
     if (isCut) return late;
+    const said = json(text);
+    if (!said && text?.trim()) return read({ content: text, thought: "", finish: null, sent: 0 }, question);
     const cost = said?.usage ? costOf(said.usage, now()) : null;
     if (cost) spent.push(cost);
     const choice = Array.isArray(said?.choices) ? said.choices[0] : null;
     if (!choice) return { why: "DeepSeek answered something else", again: true };
-    return read({ content: String(choice.message?.content ?? ""), finish: choice.finish_reason, sent: cost?.sent ?? 0 }, question);
+    const [content, thought] = [choice.message?.content, choice.message?.reasoning_content].map((one) => (one ? textOf(one) : ""));
+    return read({ content, thought, finish: choice.finish_reason, sent: cost?.sent ?? 0 }, question);
   };
   const broken = [];
   let lates = 0;
