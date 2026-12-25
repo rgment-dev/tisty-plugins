@@ -19,9 +19,9 @@ You need [Node](https://nodejs.org) 22.18 or later, Git, a GitHub account and
 Start from Tisty's template, a small plugin that works:
 
 ```sh
-git clone --depth 1 --filter=blob:none --sparse https://github.com/rgment-dev/Tisty
-git -C Tisty sparse-checkout set templates/plugin
-cp -R Tisty/templates/plugin my-plugin
+git clone --depth 1 --filter=blob:none --sparse https://github.com/rgment-dev/Tisty template
+git -C template sparse-checkout set templates/plugin
+cp -R template/templates/plugin my-plugin
 cd my-plugin
 git init -b main
 npm install
@@ -69,26 +69,63 @@ See in *Actions* that it ends well. Your tests run only there, never here.
 
 ### 4. Propose it in Tisty
 
-Open a pull request in [Tisty](https://github.com/rgment-dev/Tisty) that adds two files
-in `community-plugins/<account>/<id>/`, and touches nothing else. `<account>` is the owner
-of your repository, in lowercase, and `<id>` is the one in your manifest.
+You open a pull request in [Tisty](https://github.com/rgment-dev/Tisty), from a copy of it
+in your account, a fork. It adds two files in `community-plugins/<account>/<id>/`, and
+touches nothing else. `<account>` is the owner of your plugin's repository, in lowercase, and
+`<id>` is the one in your manifest.
 
-- `manifest.json`: a copy of yours, with nothing changed.
-- `source.json`: which commit to build, and whose it is.
+1. In the folder of your plugin, ask for the three values that name it: the commit to
+   build, the number of your repository and the number of its account, in that order.
 
-  ```json
-  { "commit": "<its 40 characters>", "repositoryId": 123456789, "accountId": 1234567 }
-  ```
+   ```sh
+   git rev-parse "v1.1.0^{commit}"
+   gh api repos/<account>/<repository> --jq '.id, .owner.id'
+   ```
 
-These tell the three values, in that order:
+2. Make the fork, and in it the folder with a copy of your manifest, with nothing changed:
+
+   ```sh
+   cd ..
+   gh repo fork rgment-dev/Tisty --clone --default-branch-only -- --filter=blob:none --sparse
+   cd Tisty
+   git sparse-checkout set community-plugins
+   git switch -c chore/my-plugin-1.1.0
+   mkdir -p community-plugins/<account>/<id>
+   cp ../my-plugin/manifest.json community-plugins/<account>/<id>/
+   ```
+
+3. Beside it, write `source.json` with those three values:
+
+   ```json
+   { "commit": "<its 40 characters>", "repositoryId": 123456789, "accountId": 1234567 }
+   ```
+
+4. Commit both files and push them. The message has to be written this way, in one line, or
+   a check of Tisty refuses it:
+
+   ```sh
+   git add community-plugins
+   git commit -m "chore(plugins): add <id> 1.1.0"
+   git push -u origin chore/my-plugin-1.1.0
+   ```
+
+5. Open the pull request at this address, with your user of GitHub in it:
+
+   ```text
+   https://github.com/rgment-dev/Tisty/compare/main...<user>:Tisty:chore/my-plugin-1.1.0?expand=1&template=plugin.md
+   ```
+
+   **Its title is that same line,** `chore(plugins): add <id> 1.1.0`. Fill in what the text
+   asks. Under **Evidence** it needs images, or a video, of the plugin working.
+
+For another version, the fork is already there. Start a branch from the last `main` of
+Tisty, and go on from the copy of the manifest:
 
 ```sh
-git rev-parse "v1.1.0^{commit}"
-gh api repos/<account>/<repository> --jq '.id, .owner.id'
+git fetch upstream main
+git switch -c chore/my-plugin-1.2.0 upstream/main
 ```
 
-Add `?template=plugin.md` to the address of the page where you open the pull request, and
-fill in what it asks. Under **Evidence** it needs images, or a video, of the plugin working.
 [Tisty's guide](https://github.com/rgment-dev/Tisty/blob/main/community-plugins/README.md)
 has the details.
 
@@ -146,8 +183,9 @@ get around the check. It is not a verdict on you. A person sees each case.
 
 1. Look over the plugin, its `manifest.json`, its `README.md`, its `CHANGELOG.md` and the
    text of the pull request. Each has to say what the plugin really does.
-2. Correct what you find, raise the version, and do steps 3 and 4 again in the same pull
-   request.
+2. Correct what you find, raise the version, and do step 3 again. Then bring the new
+   `manifest.json` and `source.json` to the same pull request, with another commit, and
+   put the new version in its title.
 3. Wait: the new commit runs once a moderator puts the label again.
 
 If you find nothing to correct, say so in a comment. A moderator can approve it as it is.
@@ -165,7 +203,7 @@ Open the details of the state *Community plugin*.
 | That id is in another folder already | Choose another |
 | That version was published already, or is not higher | Raise the version |
 | Something did not answer, or was not run | Wait. It is tried again up to three times a day |
-| Any other check failed | Correct the plugin, raise the version, and do steps 3 and 4 again |
+| Any other check failed | Correct the plugin, raise the version, and bring it to the same pull request |
 
 Do not move a tag you already proposed: raise the version instead.
 
