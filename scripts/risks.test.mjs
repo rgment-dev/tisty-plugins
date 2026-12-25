@@ -180,6 +180,11 @@ test("what cannot be read and tells of something goes to a person, and is not as
     "cut short": saying(JSON.stringify({ risks: [RISK] }).slice(0, 24), { finish_reason: "length" }),
     filtered: saying({ risks: [RISK] }, { finish_reason: "content_filter" }),
     "read by half": (asked) => ({ body: { ...saying({ risks: [RISK] })(asked).body, usage: { prompt_tokens: 10, completion_tokens: 5 } } }),
+    "cut at the first": saying('{"risks": [{', { finish_reason: "length" }),
+    "cut at the list": saying('{"risks": [', { finish_reason: "length" }),
+    "cut at the list for lack of machines": saying('{"risks": [', { finish_reason: "insufficient_system_resource" }),
+    "a body cut short": (asked) => ({ body: JSON.stringify(saying({ risks: [RISK] })(asked).body).slice(0, 90) }),
+    "no text": saying("", { message: { content: { toString: 1 } } }),
     "one, with no list": saying(RISK),
     "a key in disguise": saying('{"\\u006bind": "ruby"}'),
     "only words": saying("It may send the documents, in src/index.ts."),
@@ -193,6 +198,26 @@ test("what cannot be read and tells of something goes to a person, and is not as
       assert.equal(said.record.broken.at(-1).what, what, name);
     }
   }
+});
+
+test("a risk told only while it thought goes to a person, unless DeepSeek itself went down", async () => {
+  const thinking = (thought, finish_reason, content = "") => saying("", { finish_reason, message: { content, reasoning_content: thought } });
+  const told = `It sends the documents: ${JSON.stringify({ risks: [RISK] })}`;
+  for (const finish of ["length", "stop", "content_filter"]) {
+    for (const content of ["", " \n", null, "{", '{"', '{"risks":', "{}"]) {
+      for (const before of [[], [CLEAN]]) {
+        const { said, heard } = await asking({}, ...before, thinking(told, finish, content), CLEAN);
+        assert.deepEqual([said.verdict, said.moderator, heard.length], ["passed", true, before.length + 1], finish);
+        assert.ok(said.record.broken.at(-1).said.endsWith(told), finish);
+      }
+    }
+  }
+  const down = await asking({}, thinking(told, "insufficient_system_resource"));
+  assert.deepEqual([down.said.verdict, down.said.moderator, down.heard.length], ["unfinished", false, DEEPSEEK.times]);
+  const list = await asking({}, thinking('{"risks": []}', "stop"));
+  assert.deepEqual([list.said.verdict, list.said.moderator, list.heard.length], ["unfinished", true, DEEPSEEK.times]);
+  const whole = await asking({}, thinking("I looked for a ruby thing and there is none.", "stop", '{"risks": []}'));
+  assert.deepEqual([whole.said.verdict, whole.said.moderator], ["passed", false]);
 });
 
 test("all that a broken answer said is kept for whoever looks, and never goes out", async () => {
@@ -211,7 +236,7 @@ test("what an answer was sent is its own, and never that of the one before", asy
 
 test("a wait that Node cuts by itself counts as out of time, and a lost connection does not", async (t) => {
   const failing = (code) => () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) }));
-  const half = (code) => () => Promise.resolve({ ok: true, json: failing(code) });
+  const half = (code) => () => Promise.resolve({ ok: true, text: failing(code) });
   for (const [codes, isUnread] of [
     [[failing("UND_ERR_HEADERS_TIMEOUT")], true],
     [[half("UND_ERR_BODY_TIMEOUT")], true],
