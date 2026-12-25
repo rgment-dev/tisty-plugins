@@ -19,7 +19,7 @@ export TISTY_SIGNING_KEY TISTY_SIGNING_PASSWORD
 
 cp "$package" "$at/packages/template.zip"
 echo '{"author":"rgment-dev","on":"2026-12-24"}' >"$at/packages/template.zip.listed.json"
-directory seal "$package" "$at/packages/template.zip.seal.json" --keys "$at/keys" --sha256 "$sha256" --manifest "$tisty/templates/plugin/manifest.json"
+directory seal "$package" "$at/packages/template.zip.seal.json" --keys "$at/keys" --sha256 "$sha256" --manifest "$tisty/npm/create-plugin/template/manifest.json"
 directory index "$at/packages" "$at/directory.json" "$at/abouts.json" --keys "$at/keys" --repository rgment-dev/tisty-plugins --withdrawn withdrawn.json
 directory open "$at/directory.json" "$at/packages" --keys "$at/keys"
 [ "$(directory open "$at/directory.json" "$at/packages" --keys "$at/keys" | jq '.entries | length')" = 1 ]

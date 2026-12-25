@@ -358,7 +358,7 @@ test("what is told is cut short", () => {
 
 test("Tisty's template goes through", { skip: !process.env.TISTY && "TISTY names no Tisty" }, () => {
   const folder = join(scratch, "template");
-  cpSync(join(process.env.TISTY, "templates/plugin"), folder, { recursive: true });
+  cpSync(join(process.env.TISTY, "npm/create-plugin/template"), folder, { recursive: true });
   assert.equal(judged(findingsIn(folder)).verdict, "passed");
 });
 

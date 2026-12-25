@@ -8,7 +8,7 @@ const HELD_BY = ["update", "deletion", "non_fast_forward"];
 export const OFFICIALS = JSON.parse(readFileSync(new URL("../officials.json", import.meta.url), "utf8"));
 
 export function reserved(id) {
-  const said = file(TISTY, "templates/plugin/sdk/rules.json", rules());
+  const said = file(TISTY, "npm/create-plugin/template/sdk/rules.json", rules());
   if (said === null) throw new Error("the rules of Tisty name no id of its own");
   const { reserved: ids, reserved_prefix: prefix } = JSON.parse(said);
   return ids.includes(id) || id.startsWith(prefix);

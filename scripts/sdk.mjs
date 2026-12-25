@@ -5,7 +5,7 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TISTY } from "./wanted.mjs";
 
-const PLACE = "templates/plugin/sdk";
+const PLACE = "npm/create-plugin/template/sdk";
 const LEFT_BY_A_SYSTEM = new Set([".DS_Store"]);
 
 function saidBy(kit) {

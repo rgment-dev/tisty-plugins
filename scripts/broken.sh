@@ -11,9 +11,9 @@ undeclared() { printf '%s\n' 'import { call as calling } from "../sdk/bridge.ts"
 stopped() {
   local broken=$1 why=$2 at=$work/$1
   mkdir -p "$at"
-  cp -R "$tisty/templates/plugin" "$at/source"
+  cp -R "$tisty/npm/create-plugin/template" "$at/source"
   "$broken" "$at/source"
-  if diff -rq "$tisty/templates/plugin" "$at/source" >/dev/null; then
+  if diff -rq "$tisty/npm/create-plugin/template" "$at/source" >/dev/null; then
     echo "x  $broken: nothing was broken"
     return 1
   fi
@@ -39,7 +39,7 @@ building() { "$here/build.sh" "$tisty" "$1/work" "$1/package.tar"; }
 alone() {
   local doing=$1 at=$work/alone-$1
   mkdir -p "$at"
-  cp -R "$tisty/templates/plugin" "$at/source"
+  cp -R "$tisty/npm/create-plugin/template" "$at/source"
   sed -i '1i await fetch("https://registry.npmjs.org/").then(() => console.log("REACHED"), (why) => { console.log("UNREACHABLE", why.cause?.code); process.exit(1); });' "$at/source/build.mjs"
   "$here/lay.sh" "$at/source" "$at/work"
   if "$doing" "$at" >"$at/log" 2>&1 || ! grep -q '^UNREACHABLE' "$at/log"; then
