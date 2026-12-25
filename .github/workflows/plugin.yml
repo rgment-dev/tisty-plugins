@@ -73,7 +73,7 @@ jobs:
           retention-days: 40
 
   check:
-    needs: resolve
+    needs: [resolve, risks]
     uses: ./.github/workflows/check.yml
     with:
       repository: ${{ needs.resolve.outputs.repository }}
@@ -82,12 +82,37 @@ jobs:
       path: ${{ needs.resolve.outputs.path }}
       antivirus: true
       manifest: ${{ needs.resolve.outputs.manifest }}
+      judged: ${{ needs.risks.outputs.judged }}
+      change: ${{ needs.risks.outputs.change }}
       official: ${{ needs.resolve.outputs.official == 'true' }}
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
+  risks:
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      judged: ${{ steps.show.outputs.judged }}
+      change: ${{ steps.show.outputs.change }}
+      seen: ${{ steps.show.outputs.seen }}
+      row: ${{ steps.show.outputs.row }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: show
+        env:
+          ID: ${{ inputs.id }}
+          COMMIT: ${{ inputs.commit }}
+          MANIFEST: ${{ needs.resolve.outputs.manifest }}
+          REPOSITORY_ID: ${{ needs.resolve.outputs.repositoryId }}
+          ACCOUNT_ID: ${{ needs.resolve.outputs.accountId }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/answers.mjs
+
   sign:
-    needs: [resolve, check]
+    needs: [resolve, check, risks]
     if: vars.TISTY_PUBLISHING == 'on' && (inputs.again || needs.check.outputs.tested == 'passed')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -132,11 +157,12 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           CLASS: ${{ needs.check.outputs.class }}
           PRINT: ${{ needs.check.outputs.print }}
+          SEEN: ${{ needs.risks.outputs.seen }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/approved.mjs merged/manifest.json approval.json
       - env:
-          TISTY_SIGNING_KEY: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_KEY || secrets.COMMUNITY_PQ_SIGNING_KEY }}
-          TISTY_SIGNING_PASSWORD: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_PASSWORD || secrets.COMMUNITY_PQ_SIGNING_PASSWORD }}
+          TISTY_SIGNING_KEY: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_KEY || needs.resolve.outputs.official != 'true' && secrets.COMMUNITY_PQ_SIGNING_KEY || '' }}
+          TISTY_SIGNING_PASSWORD: ${{ needs.resolve.outputs.official == 'true' && secrets.OFFICIALS_PQ_SIGNING_PASSWORD || needs.resolve.outputs.official != 'true' && secrets.COMMUNITY_PQ_SIGNING_PASSWORD || '' }}
           ID: ${{ inputs.id }}
           VERSION: ${{ inputs.version }}
           SHA256: ${{ needs.check.outputs.sha256 }}
@@ -167,7 +193,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [resolve, check, sign]
+    needs: [resolve, check, risks, sign]
     if: vars.TISTY_PUBLISHING == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -207,6 +233,7 @@ jobs:
           REPOSITORY: ${{ needs.resolve.outputs.repository }}
           SHA256: ${{ needs.check.outputs.sha256 }}
           REPORT: ${{ needs.check.outputs.report }}
+          RISKS: ${{ needs.risks.outputs.row }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           package="signed/$ID-$VERSION.zip"
@@ -214,7 +241,7 @@ jobs:
           echo "$SHA256  $package" | sha256sum --check
           {
             echo "Built from [\`${COMMIT:0:12}\`](https://github.com/$REPOSITORY/tree/$COMMIT) by [this run]($RUN)."
-            printf '\n%s\n\n' "$REPORT"
+            printf '\n%s\n%s\n\n' "$REPORT" "$RISKS"
             echo "SHA-256 \`$SHA256\`"
             echo
             echo "The checks look for known problems and can miss others. They are no endorsement: its author answers for it."

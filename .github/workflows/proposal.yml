@@ -20,8 +20,12 @@ on:
         required: true
         type: string
       author:
-        description: The number of who proposes it, which only names the run
-        required: false
+        description: The number of who proposes it
+        required: true
+        type: string
+      pull:
+        description: The number of the pull request
+        required: true
         type: string
 
 permissions:
@@ -47,6 +51,10 @@ jobs:
       official: ${{ steps.resolve.outputs.official }}
       verdict: ${{ steps.resolve.outputs.verdict }}
       said: ${{ steps.resolve.outputs.said }}
+      before: ${{ steps.before.outputs.before }}
+      beforeVersion: ${{ steps.before.outputs.beforeVersion }}
+      beforeCommit: ${{ steps.before.outputs.beforeCommit }}
+      beforeRepository: ${{ steps.before.outputs.beforeRepository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +66,13 @@ jobs:
           HEAD: ${{ inputs.head }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/proposal.mjs
+      - id: before
+        if: steps.resolve.outputs.verdict == ''
+        env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/before.mjs
 
   check:
     needs: resolve
@@ -72,11 +87,104 @@ jobs:
       twice: true
       manifest: ${{ needs.resolve.outputs.manifest }}
       official: ${{ needs.resolve.outputs.official == 'true' }}
+      change: ${{ needs.resolve.outputs.before == 'first' && 'first' || 'update' }}
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
-  tell:
+  risks:
     needs: [resolve, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: review
+    env:
+      AGAINST: ${{ needs.resolve.outputs.before == 'before' && '--before before' || format('--{0}', needs.resolve.outputs.before) }}
+      TOLD: --orders review/orders --pull pull.md
+    outputs:
+      verdict: ${{ steps.read.outputs.verdict }}
+      said: ${{ steps.read.outputs.said }}
+      moderator: ${{ steps.read.outputs.moderator }}
+      print: ${{ steps.kept.outputs.print }}
+      pull: ${{ steps.pull.outputs.pull }}
+      orders: ${{ steps.pinned.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.resolve.outputs.repository }}
+          ref: ${{ needs.resolve.outputs.commit }}
+          path: plugin
+          persist-credentials: false
+      - if: needs.resolve.outputs.before == 'before'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ needs.resolve.outputs.beforeRepository }}
+          ref: ${{ needs.resolve.outputs.beforeCommit }}
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgment-dev/tisty-plugins-review
+          ref: main
+          path: kept
+          fetch-depth: 0
+          ssh-key: ${{ secrets.REVIEW_READ_KEY }}
+          persist-credentials: false
+      - id: pinned
+        run: |
+          set -o pipefail
+          commit=$(cat orders.commit)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          mkdir review
+          git -C kept archive "$commit" orders | tar -x -C review
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - id: pull
+        env:
+          PULL: ${{ inputs.pull }}
+          HEAD: ${{ inputs.head }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/pull.mjs pull.md
+      - id: kept
+        env:
+          SOURCE: plugin/${{ needs.resolve.outputs.path }}
+        run: |
+          print=$(node scripts/risks.mjs --print "$SOURCE" $TOLD $AGAINST)
+          mkdir answers
+          if [ -f "kept/answers/$print.json" ]; then cp "kept/answers/$print.json" answers/; fi
+          echo "print=$print" >>"$GITHUB_OUTPUT"
+      - id: read
+        env:
+          SOURCE: plugin/${{ needs.resolve.outputs.path }}
+          DEEPSEEK_KEY: ${{ secrets.DEEPSEEK_KEY }}
+        run: node scripts/risks.mjs "$SOURCE" answers $TOLD $AGAINST
+      - if: ${{ !cancelled() && steps.kept.outcome == 'success' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgment-dev/tisty-plugins-review
+          ref: main
+          path: cases
+          ssh-key: ${{ secrets.REVIEW_WRITE_KEY }}
+          persist-credentials: true # zizmor: ignore[artipacked]
+      - if: ${{ !cancelled() && steps.kept.outcome == 'success' }}
+        env:
+          ID: ${{ inputs.id }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          PULL: ${{ inputs.pull }}
+          HEAD: ${{ inputs.head }}
+          REPOSITORY: ${{ needs.resolve.outputs.repository }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
+          PRINT: ${{ steps.kept.outputs.print }}
+          MODERATOR: ${{ steps.read.outputs.moderator }}
+          RUN: ${{ github.run_id }}
+        run: node scripts/cases.mjs answered cases answers
+
+  tell:
+    needs: [resolve, check, risks]
     if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -94,7 +202,10 @@ jobs:
           path: report
       - env:
           GH_TOKEN: ${{ github.token }}
+          ACCOUNT: ${{ inputs.account }}
           ID: ${{ inputs.id }}
+          HEAD: ${{ inputs.head }}
+          AUTHOR: ${{ inputs.author }}
           VERSION: ${{ needs.resolve.outputs.version }}
           COMMIT: ${{ needs.resolve.outputs.commit }}
           MANIFEST: ${{ needs.resolve.outputs.manifest }}
@@ -103,5 +214,15 @@ jobs:
           OWNER: ${{ needs.resolve.outputs.owner }}
           VERDICT: ${{ needs.resolve.outputs.verdict }}
           SAID: ${{ needs.resolve.outputs.said }}
+          BEFORE: ${{ needs.resolve.outputs.before }}
+          BEFORE_VERSION: ${{ needs.resolve.outputs.beforeVersion }}
+          BEFORE_COMMIT: ${{ needs.resolve.outputs.beforeCommit }}
+          RISKS: ${{ needs.risks.result == 'success' && needs.risks.outputs.verdict || '' }}
+          RISKS_SAID: ${{ needs.risks.outputs.said }}
+          RISKS_MODERATOR: ${{ needs.risks.outputs.moderator }}
+          RISKS_PRINT: ${{ needs.risks.outputs.print }}
+          RISKS_ORDERS: ${{ needs.risks.outputs.orders }}
+          PULL: ${{ inputs.pull }}
+          PULL_PRINT: ${{ needs.risks.outputs.pull }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/result.mjs report/report.json

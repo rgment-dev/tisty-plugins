@@ -8,6 +8,9 @@ import { asked, askedOnce, folderOf, ofTag, TISTY, wanted } from "./wanted.mjs";
 export const RESULTS = "results";
 const FILES = ["manifest.json", "source.json"];
 const MOST_OPEN = 10;
+const MAY_RUN = "plugin: run";
+const ACTIONS = 41898282;
+const LET = /^A moderator let `[a-z0-9-]+` run, from the repository \d+ of the account \d+, at [0-9a-f]{40}\.$/;
 const ONE = /^community-plugins\/([a-z0-9-]{1,39})\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:manifest|source)\.json$/;
 
 export const rules = () => readFileSync(new URL("../tisty.commit", import.meta.url), "utf8").trim();
@@ -72,14 +75,29 @@ export function told(one) {
   return said && JSON.parse(said);
 }
 
-export function open(trusted) {
+export function unlabelled(pull, moderators, { isStopped = false } = {}) {
+  const LABELS = `.[] | select(.event == "labeled" or .event == "unlabeled") | select(.label.name == "${MAY_RUN}") | "\\(.event) \\(.actor.id)"`;
+  const [event, who] = asked(`issues/${pull.number}/events?per_page=100`, LABELS, TISTY).at(-1)?.split(" ") ?? [];
+  if (event !== "labeled" || !moderators.has(who)) return isStopped ? "it was stopped, and a moderator has to let its new commit run" : "a moderator has to let its first version run";
+  const COMMENTS = `.[] | select(.user.id == ${ACTIONS}) | .body | @json`;
+  const letRun = asked(`issues/${pull.number}/comments?per_page=100`, COMMENTS, TISTY)
+    .map((body) => JSON.parse(body))
+    .findLast((body) => LET.test(body));
+  const { id, repositoryId, accountId } = proposed(pull, pull.head);
+  const now = `A moderator let \`${id}\` run, from the repository ${repositoryId} of the account ${accountId}, at `;
+  const isNow = letRun?.startsWith(now) && (!isStopped || letRun === `${now}${pull.head}.`);
+  return isNow ? "" : "it is not what a moderator let run: the label has to be put on it again";
+}
+
+export function open(trusted, only) {
   const OLDEST = "pulls?state=open&base=main&sort=created&direction=asc&per_page=100";
   const EACH = '.[] | select(.draft | not) | "\\(.number) \\(.head.sha) \\(.user.id)"';
   const [found, seen] = [[], new Map()];
   for (const line of asked(OLDEST, EACH, TISTY)) {
     const [number, head, author] = line.split(" ");
+    if (only && number !== only) continue;
     seen.set(author, (seen.get(author) ?? 0) + 1);
-    if (author !== trusted && seen.get(author) > MOST_OPEN) continue;
+    if (!only && author !== trusted && seen.get(author) > MOST_OPEN) continue;
     try {
       const one = proposing(touched(number));
       if (one) found.push({ number, head, author, ...one });

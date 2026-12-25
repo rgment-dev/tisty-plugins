@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { seen } from "./answers.mjs";
 import { approvedRun, OFFICIALS, placed, unguarded } from "./officials.mjs";
+import { lastBy, manifestAt, merging, reasons } from "./moderator.mjs";
 import { file, owner, proposed, proposing, resultAt, told, touched } from "./proposed.mjs";
 import { asked, askedOnce, elsewhere, estranged, folderOf, isWithdrawn, TISTY } from "./wanted.mjs";
 
-const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
-const ASKED_FOR = new Set(["risky", "critical"]);
+const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, SEEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
 const VERDICTS = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
 const stop = (why) => {
@@ -28,30 +29,39 @@ const last = told(one);
 const same = last?.repositoryId === one.repositoryId && last?.accountId === one.accountId;
 if (last?.verdict !== "passed" || !same) stop(`${resultAt(one)} does not say it passed before it was merged`);
 if (last.print !== print) stop("the package built now is not the one checked before it was merged");
+if (!last.risks || !last.notices || seen(last) !== SEEN) stop("the risks this run showed are not the ones its result tells: start another");
 const { official, why: foreign } = placed(one);
 const why = foreign || elsewhere(one) || estranged(one);
 if (why) stop(why);
 
 const whose = parents === "1" ? owner(one, before) : "changed";
-const needed = official || ASKED_FOR.has(riskiest) || whose === "changed";
-const PULL = '.[] | select(.merged_at != null and .base.ref == "main") | "\\(.number) \\(.merge_commit_sha) \\(.head.sha) \\(.user.id)"';
-const pull = asked(`commits/${sha}/pulls`, PULL, TISTY)
-  .map((text) => line(text, "number", "merge", "head", "author"))
-  .find((it) => it.merge === sha);
+const pull = merging(sha);
+const earlier = manifestAt(one, before);
+const asks = reasons({
+  now: manifestAt(one, sha),
+  before: earlier,
+  whose,
+  riskiest,
+  accountId: one.accountId,
+  author: pull ? Number(pull.author) : null,
+  lastBy: earlier && lastBy(one, before),
+  risk: last.risks.moderator !== false,
+});
 
 function signing(flag, by, said) {
   const now = file(GITHUB_REPOSITORY, "withdrawn.json", "main");
   if (now === null) stop("main of this repository has no withdrawn.json");
   if (isWithdrawn(one, JSON.parse(now))) stop(`${id} ${version} was withdrawn`);
-  const proposal = pull ? { number: Number(pull.number), author: Number(pull.author), head: pull.head, merge: sha } : { merge: sha };
-  writeFileSync(process.argv[3], JSON.stringify({ proposal, approvals: by }));
+  const proposal = { number: Number(pull.number), author: Number(pull.author), head: pull.head, merge: sha };
+  writeFileSync(process.argv[3], JSON.stringify({ proposal, moderator: asks, before: last.before, pull: last.pull, risks: last.risks, notices: last.notices, approvals: by }));
   appendFileSync(process.env.GITHUB_OUTPUT, `approved=${flag}\n`);
   console.log(`ok ${said}`);
   process.exit(0);
 }
 
-if (!needed) {
-  signing("", [], `${riskiest} permissions, from ${whose === "new" ? "a new plugin" : "the repository and the account it had"}: no one has to approve it`);
+if (!official && asks.length === 0) {
+  const flag = riskiest === "risky" ? "--approved-before" : "";
+  signing(flag, [], `${riskiest} permissions, ${earlier ? "and nothing it did not have" : "in a new plugin"}: no one has to approve it`);
 }
 if (!pull) stop("no pull request of Tisty merged it, so nobody approved it");
 const did = proposing(touched(pull.number));

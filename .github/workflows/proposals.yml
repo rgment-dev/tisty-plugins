@@ -2,14 +2,19 @@ name: Watch proposals
 
 on:
   workflow_dispatch:
+    inputs:
+      pull:
+        description: The number of a pull request of Tisty to check now, out of the queue
+        required: false
+        type: string
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/10 4-10 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: proposals
+  group: proposals-${{ inputs.pull || 'queue' }}
 
 jobs:
   watch:
@@ -19,11 +24,41 @@ jobs:
     permissions:
       contents: read
       actions: write
+    outputs:
+      waiting: ${{ steps.watch.outputs.waiting }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - env:
+      - id: watch
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PULL: ${{ inputs.pull }}
         run: node scripts/proposals.mjs
+
+  waiting:
+    needs: watch
+    if: ${{ !cancelled() && needs.watch.outputs.waiting != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: review
+    permissions:
+      contents: write
+    env:
+      WAITING: ${{ needs.watch.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgment-dev/tisty-plugins-review
+          ref: main
+          path: cases
+          ssh-key: ${{ secrets.REVIEW_WRITE_KEY }}
+          persist-credentials: true # zizmor: ignore[artipacked]
+      - run: node scripts/cases.mjs waiting cases
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/stops.mjs
