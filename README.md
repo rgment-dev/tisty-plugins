@@ -126,6 +126,8 @@ git fetch upstream main
 git switch -c chore/my-plugin-1.2.0 upstream/main
 ```
 
+The message and the title are then `chore(plugins): update <id> to 1.2.0`.
+
 [Tisty's guide](https://github.com/rgment-dev/Tisty/blob/main/community-plugins/README.md)
 has the details.
 
