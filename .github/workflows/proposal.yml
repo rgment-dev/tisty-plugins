@@ -1,5 +1,5 @@
 name: Check a proposal
-run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }}
+run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }} ${{ inputs.author }}
 
 on:
   workflow_dispatch:
@@ -19,6 +19,10 @@ on:
         description: The commit in tisty.commit, which only names the run
         required: true
         type: string
+      author:
+        description: The number of who proposes it, which only names the run
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -35,10 +39,12 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       repository: ${{ steps.resolve.outputs.repository }}
       repositoryId: ${{ steps.resolve.outputs.repositoryId }}
+      accountId: ${{ steps.resolve.outputs.accountId }}
       commit: ${{ steps.resolve.outputs.commit }}
       path: ${{ steps.resolve.outputs.path }}
       manifest: ${{ steps.resolve.outputs.manifest }}
       owner: ${{ steps.resolve.outputs.owner }}
+      official: ${{ steps.resolve.outputs.official }}
       verdict: ${{ steps.resolve.outputs.verdict }}
       said: ${{ steps.resolve.outputs.said }}
     steps:
@@ -65,6 +71,7 @@ jobs:
       antivirus: true
       twice: true
       manifest: ${{ needs.resolve.outputs.manifest }}
+      official: ${{ needs.resolve.outputs.official == 'true' }}
     secrets:
       VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
 
@@ -91,6 +98,8 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           COMMIT: ${{ needs.resolve.outputs.commit }}
           MANIFEST: ${{ needs.resolve.outputs.manifest }}
+          REPOSITORY_ID: ${{ needs.resolve.outputs.repositoryId }}
+          ACCOUNT_ID: ${{ needs.resolve.outputs.accountId }}
           OWNER: ${{ needs.resolve.outputs.owner }}
           VERDICT: ${{ needs.resolve.outputs.verdict }}
           SAID: ${{ needs.resolve.outputs.said }}

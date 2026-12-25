@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -10,9 +10,10 @@ import { alerts } from "./alerts.mjs";
 import { scanned, verdict } from "./antivirus.mjs";
 import { asking } from "./asking.mjs";
 import { loose, misnamed } from "./deps.mjs";
+import { first } from "./listed.mjs";
 import { compared, proposing, resultAt, rules } from "./proposed.mjs";
+import { awaited, judged, ran } from "./ran.mjs";
 import { checked, report, together } from "./report.mjs";
-import { proved, subject, unproved, WORKFLOW } from "./tested.mjs";
 import { isWithdrawn, ofTag, tagged, tagOf, unmatched, wanted } from "./wanted.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "tisty-plugins-"));
@@ -39,8 +40,6 @@ test("everything takes Tisty from the same commit", () => {
   assert.match(commit, /^[0-9a-f]{40}$/);
   const revs = [...readFileSync(here("Cargo.toml"), "utf8").matchAll(/rev = "([^"]+)"/g)].map(([, rev]) => rev);
   assert.deepEqual(revs, [commit]);
-  const tests = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  assert.equal(/repository: rgment-dev\/Tisty\n\s+ref: (\S+)/.exec(tests)[1], commit);
 });
 
 const COMMIT = "a".repeat(40);
@@ -209,35 +208,32 @@ test("a high alert stops the plugin and a lower one is told", () => {
 });
 
 test("what did not run is never told as passed", () => {
-  const said = report({ build: { result: "success" }, rules: { result: "failure" }, browser: { result: "skipped" }, scorecard: { result: "success", outputs: {} } });
+  const said = report({ build: { result: "success" }, rules: { result: "failure" }, scorecard: { result: "success", outputs: {} } });
   const row = (words) => said.split("\n").find((one) => one.includes(words));
   assert.match(row("Built from"), /passed/);
   assert.match(row("Tisty's rules"), /failed/);
-  for (const words of ["Chromium", "OSV", "CodeQL", "Scorecard", "Socket", "VirusTotal"]) {
+  for (const words of ["OSV", "CodeQL", "Scorecard", "Socket", "VirusTotal"]) {
     assert.match(row(words), /not run/);
     assert.doesNotMatch(row(words), /passed/);
   }
 });
 
-const ran = (verdicts = {}) => {
-  const passing = Object.fromEntries(["build", "rules", "browser", "vulnerabilities", "code", "repeated"].map((name) => [name, { result: "success" }]));
+const needing = (verdicts = {}) => {
+  const passing = Object.fromEntries(["build", "rules", "vulnerabilities", "code"].map((name) => [name, { result: "success" }]));
   return { ...passing, tested: { result: "success", outputs: { verdict: "passed" } }, antivirus: { result: "success", outputs: { verdict: "passed", said: "none of 60" } }, ...verdicts };
 };
 
 test("a proposal passes only when each check that can stop it ran and passed", () => {
-  const all = (verdicts) => together(checked(ran(verdicts)));
+  const all = (verdicts) => together(checked(needing(verdicts)));
   assert.equal(all(), "passed");
   assert.equal(all({ code: { result: "failure" } }), "failed");
   assert.equal(all({ code: { result: "cancelled" } }), "unfinished");
   assert.equal(all({ antivirus: { result: "skipped" } }), "unfinished");
-  assert.equal(all({ tested: { result: "failure", outputs: { verdict: "unfinished", said: "no proof" } } }), "unfinished");
+  assert.equal(all({ tested: { result: "failure", outputs: { verdict: "unfinished", said: "it never ran" } } }), "unfinished");
   assert.equal(all({ tested: { result: "skipped" } }), "unfinished");
-  const skipping = (riskiest) => all({ repeated: { result: "skipped" }, rules: { result: "success", outputs: { class: riskiest } } });
-  assert.deepEqual(["minimal", "medium", "risky", "critical", undefined].map(skipping), ["passed", "passed", "unfinished", "unfinished", "unfinished"]);
-  assert.equal(all({ repeated: { result: "failure" } }), "failed");
   assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "unfinished", said: "no account" } } }), "unfinished");
   assert.equal(all({ antivirus: { result: "failure", outputs: { verdict: "failed", said: "1 of 60" } } }), "failed");
-  assert.equal(all({ rules: { result: "failure" }, browser: { result: "skipped" }, antivirus: { result: "skipped" } }), "failed");
+  assert.equal(all({ rules: { result: "failure" }, antivirus: { result: "skipped" } }), "failed");
   assert.equal(together([]), "unfinished");
 });
 
@@ -280,6 +276,7 @@ test("only a pull request that touches the two files of one plugin proposes it",
   const kanban = { account: "ana", id: "kanban" };
   assert.deepEqual(of(at("ana/kanban/manifest.json"), at("ana/kanban/source.json")), kanban);
   assert.deepEqual(of(at("ana/kanban/source.json")), kanban);
+  assert.equal(of(at("ana/kanban/manifest.json"), at("ana/kanban/source.json"), at("ana/kanban/manifest.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), at("ana/other/manifest.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), at("eva/kanban/source.json")), null);
   assert.equal(of(at("ana/kanban/manifest.json"), ".github/workflows/ci.yml"), null);
@@ -319,6 +316,10 @@ const run = (script, args, at, env = {}) =>
     env: { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(at, "output"), ...env },
   });
 const onUnix = { skip: process.platform === "win32" && "a script cannot stand for gh.exe on Windows" };
+const OFFICIALS = JSON.parse(readFileSync(here("officials.json"), "utf8"));
+const RESERVED = JSON.stringify({ reserved: ["tisty", "brainsty"], reserved_prefix: "tisty-" });
+const RULES_AT = "repos/rgment-dev/Tisty/contents/templates/plugin/sdk/rules.json";
+const HELD = [{ type: "update" }, { type: "deletion" }, { type: "non_fast_forward" }];
 
 test("the watch starts only the versions that were neither published nor tried", onUnix, () => {
   const tisty = write(join(scratch, "watched"), { ...community("fresh"), ...community("published"), ...community("tried") });
@@ -338,164 +339,9 @@ test("the index takes only the releases that are of a plugin", onUnix, () => {
   assert.equal(run("releases.mjs", ["--unmatched"], at).status, 0);
 });
 
-const TESTER = "b".repeat(40);
-const TESTED = { repository: "ana/kanban", repositoryId: 7, commit: COMMIT };
-const certificate = (more = {}) => ({
-  issuer: "https://token.actions.githubusercontent.com",
-  buildSignerURI: `https://github.com/${WORKFLOW}@${TESTER}`,
-  buildSignerDigest: TESTER,
-  runnerEnvironment: "github-hosted",
-  sourceRepositoryURI: "https://github.com/ana/kanban",
-  sourceRepositoryDigest: COMMIT,
-  sourceRepositoryIdentifier: "7",
-  runInvocationURI: "https://github.com/ana/kanban/actions/runs/1/attempts/1",
-  ...more,
-});
-const NOT_PROOFS = {
-  "of another commit": { sourceRepositoryDigest: "c".repeat(40) },
-  "of another repository": { sourceRepositoryURI: "https://github.com/eva/kanban", sourceRepositoryIdentifier: "8" },
-  "of one that took its name": { sourceRepositoryIdentifier: "8" },
-  "of another workflow of ours": { buildSignerURI: `https://github.com/rgment-dev/tisty-plugins/.github/workflows/check.yml@${TESTER}` },
-  "of one named alike": { buildSignerURI: `https://github.com/${WORKFLOW}x@${TESTER}` },
-  "of a workflow of the author's": { buildSignerURI: `https://github.com/ana/kanban/.github/workflows/tests.yml@${TESTER}` },
-  "of a commit of a fork": { buildSignerDigest: "d".repeat(40), buildSignerURI: `https://github.com/${WORKFLOW}@${"d".repeat(40)}` },
-  "from a machine of one's own": { runnerEnvironment: "self-hosted" },
-  "from who knows where": { runnerEnvironment: undefined },
-  "by another issuer": { issuer: "https://example.com" },
-};
-
-test("a proof is of that commit, that repository, a workflow we take and a machine of GitHub's", () => {
-  const why = (more, testers = [{ commit: TESTER }], on = "2026-12-21") => unproved(certificate(more), TESTED, testers, on);
-  assert.equal(why({}), "");
-  for (const [which, more] of Object.entries(NOT_PROOFS)) assert.notEqual(why(more), "", which);
-  assert.match(why({}, []), /does not take/);
-  const until = [{ commit: TESTER, until: "2026-12-21" }];
-  assert.equal(why({}, until), "");
-  assert.match(why({}, until, "2026-12-22"), /taken until/);
-  assert.match(why({}, until, null), /taken until/);
-});
-
-test("only a proof gh itself took, asked in full, is one", onUnix, () => {
-  const at = write(join(scratch, "gh-proofs"), {
-    gh: `#!/usr/bin/env node
-const { appendFileSync, readFileSync } = require("node:fs");
-const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(join(scratch, "gh-proofs/log"))}, JSON.stringify([readFileSync(args[2], "utf8"), ...args.slice(3)]) + "\\n");
-if (process.env.SAID === "") { console.error("Error: no attestations found"); process.exit(1); }
-process.stdout.write(process.env.SAID);
-`,
-    log: "",
-  });
-  chmodSync(join(at, "gh"), 0o755);
-  const before = { ...process.env };
-  const asking = (said, testers = [{ commit: TESTER }]) => {
-    Object.assign(process.env, { PATH: `${at}${delimiter}${before.PATH}`, SAID: said });
-    try {
-      return proved(TESTED, testers);
-    } finally {
-      process.env.PATH = before.PATH;
-      delete process.env.SAID;
-    }
-  };
-  const one = (more = {}) => ({ verificationResult: { signature: { certificate: certificate(more) }, verifiedTimestamps: [{ timestamp: "2026-12-21T12:00:00Z" }] } });
-  assert.equal(asking(JSON.stringify([one()])).proof, certificate().runInvocationURI);
-  assert.deepEqual(JSON.parse(readFileSync(join(at, "log"), "utf8")), [
-    subject(7, COMMIT),
-    ...["--repo", "ana/kanban", "--format", "json", "--limit", "1000", "--deny-self-hosted-runners"],
-    ...["--predicate-type", "https://github.com/rgment-dev/tisty-plugins/tests/v1", "--signer-workflow", WORKFLOW],
-    ...["--signer-digest", TESTER, "--source-digest", COMMIT],
-  ]);
-  assert.match(asking("").why, /no attestations found/);
-  assert.match(asking("[]").why, /./);
-  assert.match(asking(JSON.stringify([one()]), []).why, /takes no version/);
-  for (const [which, more] of Object.entries(NOT_PROOFS)) assert.equal(asking(JSON.stringify([one(more)])).proof, undefined, which);
-  assert.ok(asking(JSON.stringify([one(NOT_PROOFS["of another commit"]), one()])).proof);
-});
-
-test("what the proof says ran is what the check of that Tisty holds a plugin to", { skip: !TISTY && "no TISTY" }, async () => {
-  const testing = join(TISTY, "templates/plugin/sdk/testing.mjs");
-  if (!existsSync(testing)) {
-    assert.deepEqual(JSON.parse(readFileSync(here("testers.json"), "utf8")), []);
-    return;
-  }
-  const { KINDS, LEAST } = await import(pathToFileURL(testing));
-  const { kinds, coverage } = JSON.parse(/predicate: '(.*)'/.exec(readFileSync(here(".github/workflows/tests.yml"), "utf8"))[1]);
-  assert.deepEqual([kinds, coverage], [KINDS, LEAST]);
-});
-
-const HOSTED = { runner_group_id: 0, runner_group_name: "GitHub Actions" };
-const OWN = { runner_group_id: 1, runner_group_name: "Default" };
-const RUN = [
-  { name: "mine / tests (windows-latest)", runner_id: 11, runner_name: "GitHub Actions 11", ...HOSTED },
-  { name: "mine / tests (macos-latest)", runner_id: 12, runner_name: "GitHub Actions 12", ...HOSTED },
-  { name: "mine / proof", runner_id: 13, runner_name: "GitHub Actions 13", ...HOSTED },
-];
-const changed = (at, more) => RUN.map((job, it) => (it === at ? { ...job, ...more } : job));
-
-test("a run with a job on another machine proves nothing, and one tried again does", onUnix, () => {
-  const text = readFileSync(here(".github/workflows/tests.yml"), "utf8");
-  const step = text.slice(text.indexOf("          gh api --paginate"), text.indexOf("      - run: printf")).replaceAll(/^ {10}/gm, "");
-  const at = write(join(scratch, "gh-jobs"), { gh: '#!/bin/sh\nprintf "%s" "$PAGES"\n' });
-  chmodSync(join(at, "gh"), 0o755);
-  const proves = (...pages) => {
-    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}`, PAGES: JSON.stringify(pages.map((jobs) => ({ jobs }))) };
-    return spawnSync("bash", ["-e", "-c", step], { cwd: at, encoding: "utf8", env }).status === 0;
-  };
-  const kept = (job) => ({ ...job, runner_group_id: null });
-  assert.equal(proves(RUN), true);
-  assert.equal(proves(RUN.slice(0, 1), RUN.slice(1)), true);
-  assert.equal(proves([...RUN, { name: "mine / skipped", runner_id: 0, runner_name: "", runner_group_id: null }]), true);
-  assert.equal(proves([...RUN, kept(RUN[0]), { ...RUN[1], runner_id: 14 }]), true);
-  assert.equal(proves(changed(0, OWN)), false);
-  assert.equal(proves(changed(1, { runner_group_name: "Default" })), false);
-  assert.equal(proves(changed(1, { runner_group_id: null })), false);
-  assert.equal(proves([...RUN, { ...RUN[0], runner_id: 9, ...OWN }]), false);
-  assert.equal(proves([...changed(0, OWN), kept(RUN[0])]), false);
-  assert.equal(proves([...RUN, { name: "theirs", runner_id: 9, runner_name: "box", ...OWN }]), false);
-  assert.equal(proves(RUN.filter((_, it) => it !== 1)), false);
-  assert.equal(proves([]), false);
-});
-
-test("nothing of the author's runs while there is a network", onUnix, () => {
-  const lock = (version) => ({ packages: { "node_modules/playwright-core": { version, resolved: "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" } } });
-  const said = (name, version) => {
-    const at = write(join(scratch, name), {
-      docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n`,
-      log: "",
-      "tisty/templates/plugin/sdk/check.mjs": "Tisty's own",
-      "source/sdk/check.mjs": "the author's",
-      "source/package-lock.json": lock(version),
-    });
-    chmodSync(join(at, "docker"), 0o755);
-    const script = fileURLToPath(new URL("repeat.sh", import.meta.url));
-    const env = { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` };
-    const { status } = spawnSync("bash", [script, join(at, "tisty"), join(at, "source"), join(at, "work")], { encoding: "utf8", env });
-    return { at, status, runs: readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean) };
-  };
-  const { at, status, runs } = said("repeated", "1.65.2");
-  assert.equal(status, 0);
-  assert.equal(readFileSync(join(at, "work/plugin/sdk/check.mjs"), "utf8"), "Tisty's own");
-  const [installing, browser, tests] = runs;
-  assert.equal(runs.length, 3);
-  assert.match(installing, /--network bridge .* npm ci --ignore-scripts /);
-  assert.match(browser, /--network bridge .* npx --yes playwright-core@1\.65\.2 install chromium$/);
-  assert.ok(browser.includes(`${join(at, "work/empty")}:/plugin`) && !browser.includes(join(at, "work/plugin")));
-  assert.match(tests, /--network none .* node sdk\/check\.mjs$/);
-  for (const version of ["file:../evil", "1.0.0 && evil", undefined]) {
-    const refused = said(`repeated-${String(version).replaceAll(/\W/g, "")}`, version);
-    assert.deepEqual([refused.status, refused.runs], [1, []]);
-  }
-});
-
-test("nothing is signed without the proof", () => {
+test("nothing is signed unless its own repository ended well", () => {
   const { sign } = Object.fromEntries(readFileSync(here(".github/workflows/plugin.yml"), "utf8").split(/^  (?=\w+:$)/m).map((job) => [job.split(":")[0], job]));
-  assert.match(sign, /^    if: .*&& needs\.check\.outputs\.tested == 'passed'$/m);
-});
-
-test("the proof tests.yml signs is of the bytes that are looked for here", onUnix, () => {
-  const said = /run: (printf 'tisty plugin tests .*) >tisty-plugin-tests\.txt/.exec(readFileSync(here(".github/workflows/tests.yml"), "utf8"))[1];
-  const { stdout } = spawnSync("bash", ["-c", said], { encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY_ID: "7", GITHUB_SHA: COMMIT } });
-  assert.equal(stdout, subject(7, COMMIT));
+  assert.match(sign, /^    if: .*&& \(inputs\.again \|\| needs\.check\.outputs\.tested == 'passed'\)$/m);
 });
 
 const remote = (name, tag) => {
@@ -512,11 +358,14 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   const { commit, env } = remote("resolved-remote", "v1.0.0");
   const tisty = write(join(scratch, "resolved"), community("kanban", {}, { commit }));
   const named = { ...env, ID: "kanban", VERSION: "1.0.0", COMMIT: commit };
-  const theirs = { "repos/ana/kanban": ["7 55"] };
+  const theirs = { "repos/ana/kanban": ["7 55"], [RULES_AT]: [RESERVED] };
   const free = answering("gh-free", theirs);
   const said = run("resolve.mjs", [tisty], free, named);
   assert.equal(said.status, 0, said.stderr);
-  assert.equal(readFileSync(join(free, "output"), "utf8"), "account=ana\nrepository=ana/kanban\nrepositoryId=7\npath=.\n");
+  assert.equal(
+    readFileSync(join(free, "output"), "utf8"),
+    "account=ana\nrepository=ana/kanban\nrepositoryId=7\naccountId=55\npath=.\nofficial=false\nenvironment=community\n",
+  );
   const why = (at, more) => run("resolve.mjs", [tisty], at, { ...named, ...more }).stderr;
   assert.match(why(free, { COMMIT }), /Tisty now names/);
   assert.match(why(free, { ID: "other" }), /names no plugin/);
@@ -524,10 +373,24 @@ test("a run builds only what main of Tisty names, from its author's own tag, onc
   assert.match(why(taken), /published already/);
   assert.equal(run("resolve.mjs", [tisty], taken, { ...named, AGAIN: "true" }).status, 0);
   assert.match(why(free, { AGAIN: "true" }), /never published/);
-  assert.match(why(answering("gh-other", { "repos/ana/kanban": ["8 55"] })), /is not the one its source.json names/);
-  assert.match(why(answering("gh-sold", { "repos/ana/kanban": ["7 56"] })), /is not of the account its source.json names/);
+  assert.match(why(answering("gh-other", { ...theirs, "repos/ana/kanban": ["8 55"] })), /is not the one its source.json names/);
+  assert.match(why(answering("gh-sold", { ...theirs, "repos/ana/kanban": ["7 56"] })), /is not of the account its source.json names/);
   const later = write(join(scratch, "resolved-later"), community("kanban", { version: "1.0.1" }, { commit }));
   assert.match(run("resolve.mjs", [later], free, { ...named, VERSION: "1.0.1" }).stderr, /the tag v1.0.1 .* does not name that commit/);
+});
+
+test("an id of Tisty's own is built only from the account of officials.json, and waits in its environment", onUnix, () => {
+  const { commit, env } = remote("reserved-remote", "v1.0.0");
+  const resolved = (name, id, accountId) => {
+    const tisty = write(join(scratch, name), community(id, {}, { commit, accountId }));
+    const at = answering(`gh-${name}`, { "repos/ana/kanban": [`7 ${accountId}`], [RULES_AT]: [RESERVED] });
+    const said = run("resolve.mjs", [tisty], at, { ...env, ID: id, VERSION: "1.0.0", COMMIT: commit });
+    return said.status === 0 ? readFileSync(join(at, "output"), "utf8") : `x ${said.stderr}`;
+  };
+  for (const [at, id] of ["brainsty", "tisty-board"].entries()) {
+    assert.match(resolved(`own-${at}`, id, OFFICIALS.accountId), /\nofficial=true\nenvironment=signing\n$/);
+    assert.match(resolved(`posing-${at}`, id, 55), /^x .*belongs to a plugin of Tisty/);
+  }
 });
 
 test("the author's manifest has to be the one proposed, byte by byte", onUnix, () => {
@@ -539,7 +402,7 @@ test("the author's manifest has to be the one proposed, byte by byte", onUnix, (
 
 const HEAD = "b".repeat(40);
 const MANIFEST = JSON.stringify({ id: "kanban", version: "1.1.0", repository: "https://github.com/ana/kanban" });
-const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT };
+const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT, repositoryId: 7, accountId: 55 };
 
 const gh = (name, answers) => {
   const at = write(join(scratch, name), {
@@ -548,35 +411,47 @@ const { appendFileSync, readFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 const answers = ${JSON.stringify(answers)};
 const log = (one) => appendFileSync(${JSON.stringify(join(scratch, name, "log"))}, JSON.stringify(one) + "\\n");
+appendFileSync(${JSON.stringify(join(scratch, name, "asked"))}, args[2] + "\\n");
 if (args[0] === "workflow") { log(args); process.exit(0); }
 const method = (args.find((one) => one.startsWith("--method=")) ?? "--method=GET").slice(9);
 const body = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
 if (method !== "GET") log([method, args[2], body]);
 const answer = answers[method + " " + args[2].replace(/&created=.*/, "")];
 if (answer === undefined) { console.error("gh: Not Found (HTTP 404)"); process.exit(1); }
-process.stdout.write(answer);
+if (typeof answer === "string") process.stdout.write(answer);
+else {
+  const picked = require("node:child_process").spawnSync("jq", ["-r", args[args.indexOf("--jq") + 1]], { input: JSON.stringify(answer), encoding: "utf8" });
+  process.stdout.write(picked.stdout);
+  process.stderr.write(picked.stderr);
+  process.exit(picked.status);
+}
 `,
     log: "",
+    asked: "",
   });
   chmodSync(join(at, "gh"), 0o755);
   return at;
 };
 const logged = (at) => readFileSync(join(at, "log"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
-const contents = (name, ref) => `GET repos/rgment-dev/Tisty/contents/community-plugins/ana/kanban/${name}.json?ref=${ref}`;
+const contents = (name, ref, of = "ana/kanban") => `GET repos/rgment-dev/Tisty/contents/community-plugins/${of}/${name}.json?ref=${ref}`;
+const OWN_RULES = { [`GET ${RULES_AT}?ref=${rules()}`]: RESERVED };
 const TREE = "GET repos/rgment-dev/Tisty/git/trees/main:community-plugins?recursive=1";
 const TWICE = "ana\nana/kanban\neva\neva/kanban\n";
 const THEIRS = "GET repos/ana/kanban";
 const PULLS = "GET repos/rgment-dev/Tisty/pulls";
 const RUNS = "GET repos/o/r/actions/workflows/proposal.yml/runs?per_page=100";
+const OPEN = `${PULLS}?state=open&base=main&sort=created&direction=asc&per_page=100`;
+const WITHDRAWN = "GET repos/o/r/contents/withdrawn.json?ref=main";
 const RESULT = `GET repos/o/r/contents/${resultAt(PROPOSED)}?ref=results`;
 const opened = {
-  [`${PULLS}?state=open&base=main&per_page=100`]: `7 ${HEAD}\n8 ${COMMIT}\n`,
-  [`${PULLS}/7/files?per_page=100`]: "added community-plugins/ana/kanban/manifest.json\nadded community-plugins/ana/kanban/source.json\n",
-  [`${PULLS}/8/files?per_page=100`]: "modified README.md\n",
+  [OPEN]: `7 ${HEAD} 55\n8 ${COMMIT} 66\n`,
+  [`${PULLS}/7/files?per_page=3`]: "added community-plugins/ana/kanban/manifest.json\nadded community-plugins/ana/kanban/source.json\n",
+  [`${PULLS}/8/files?per_page=3`]: "modified README.md\n",
   [contents("manifest", HEAD)]: MANIFEST,
   [contents("source", HEAD)]: JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 }),
   [TREE]: "ana\nana/kanban\n",
   [RUNS]: "",
+  ...OWN_RULES,
 };
 
 test("a proposal is checked once under each set of rules, and again when nothing answered", onUnix, () => {
@@ -604,12 +479,224 @@ test("a proposal is checked once under each set of rules, and again when nothing
     if (name) checks.push({ name, verdict: "unfinished" });
     return { [RESULT]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks }) };
   };
-  assert.equal(started("no-proof", lacking()), 0);
-  assert.equal(started("no-proof-nor-antivirus", lacking("antivirus")), 1);
+  assert.equal(started("no-checks", lacking()), 0);
+  assert.equal(started("no-checks-nor-antivirus", lacking("antivirus")), 1);
   assert.equal(started("taken", { [TREE]: TWICE }), 0);
   const at = gh("named", opened);
   run("proposals.mjs", [], at);
-  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`]]);
+  assert.deepEqual(logged(at), [["workflow", "run", "proposal.yml", "-f", "account=ana", "-f", "id=kanban", "-f", `head=${HEAD}`, "-f", `tisty=${rules()}`, "-f", "author=55"]]);
+});
+
+const CHECK = ".github/workflows/check.yml";
+const OF_ANA = { repository: "ana/kanban", repositoryId: 7, commit: COMMIT };
+const PASSED = `https://github.com/ana/kanban/actions/runs/`;
+const checkRun = (more = {}) => ({ id: 5, path: CHECK, event: "push", name: "Check", status: "completed", conclusion: "success", commit: COMMIT, repositoryId: 7, ...more });
+const other = (name, conclusion, status = "completed") => ({ name, status, conclusion });
+const verdictOf = (runs, others = []) => judged({ runs, others }, OF_ANA);
+
+test("a run of check.yml that ended well on a push or a dispatch of that commit passes, and is named", () => {
+  for (const event of ["push", "workflow_dispatch"]) assert.deepEqual(verdictOf([checkRun({ event })]), { run: `${PASSED}5` }, event);
+  assert.deepEqual(verdictOf([checkRun({ path: `${CHECK}@main`, repositoryId: "7" })]), { run: `${PASSED}5` });
+});
+
+test("no other run stands for check.yml on that commit of that repository", () => {
+  const cases = {
+    "of a pull request": { event: "pull_request" },
+    "of another commit": { commit: "c".repeat(40) },
+    "of another repository": { repositoryId: 8 },
+    "of another file": { path: ".github/workflows/ci.yml" },
+    "of a file named alike": { path: `${CHECK}.yml` },
+  };
+  for (const [which, more] of Object.entries(cases)) {
+    const came = verdictOf([checkRun(more)]);
+    assert.equal(came.run, undefined, which);
+    assert.match(came.why, /never ran on that commit/, which);
+  }
+  assert.match(verdictOf([]).why, /never ran on that commit/);
+});
+
+test("whatever else ended badly on that commit stops it and is named", () => {
+  for (const conclusion of ["failure", "cancelled", "timed_out", "action_required", "error"]) {
+    const came = verdictOf([checkRun()], [other("lint", conclusion)]);
+    assert.equal(came.run, undefined, conclusion);
+    assert.equal(came.waits, undefined, conclusion);
+    assert.match(came.why, /did not end well, so run them again: lint$/, conclusion);
+    assert.match(verdictOf([checkRun(), checkRun({ id: 4, path: ".github/workflows/ci.yml", name: "CI", conclusion })]).why, /did not end well, so run them again: CI$/);
+  }
+  for (const conclusion of ["skipped", "neutral"]) assert.ok(verdictOf([checkRun()], [other("lint", conclusion)]).run, conclusion);
+});
+
+test("a check.yml that was skipped is no pass, and the newest of two good runs is the one named", () => {
+  const came = verdictOf([checkRun({ conclusion: "skipped" })]);
+  assert.equal(came.run, undefined);
+  assert.match(came.why, /was skipped/);
+  assert.equal(verdictOf([checkRun({ id: 9 }), checkRun({ id: 12 }), checkRun({ id: 10 })]).run, `${PASSED}12`);
+});
+
+test("what has not ended is waited for, unless something else already failed", () => {
+  const going = [
+    verdictOf([checkRun({ status: "in_progress", conclusion: null })]),
+    verdictOf([checkRun()], [other("lint", null, "queued")]),
+    verdictOf([checkRun()], [other("ci/other", "pending", "pending")]),
+  ];
+  for (const came of going) {
+    assert.equal(came.run, undefined);
+    assert.equal(came.waits, true);
+    assert.match(came.why, /still running/);
+  }
+  const lost = verdictOf([checkRun({ status: "in_progress", conclusion: null })], [other("lint", "failure")]);
+  assert.equal(lost.waits, undefined);
+  assert.match(lost.why, /did not end well, so run them again: lint$/);
+});
+
+const onThatCommit = ({ runs = [], checks = [], statuses = [] } = {}) => ({
+  [`GET repos/ana/kanban/actions/runs?head_sha=${COMMIT}&per_page=100`]: {
+    workflow_runs: runs.map(({ commit, repositoryId, ...one }) => ({ ...one, head_sha: commit, repository: { id: repositoryId } })),
+  },
+  [`GET repos/ana/kanban/commits/${COMMIT}/check-runs?filter=latest&per_page=100`]: { check_runs: checks },
+  [`GET repos/ana/kanban/commits/${COMMIT}/status?per_page=100`]: { statuses },
+});
+const asRan = (name, answers) => {
+  const at = gh(name, answers);
+  const said = run("ran.mjs", [], at, { REPOSITORY: "ana/kanban", REPOSITORY_ID: "7", COMMIT });
+  return { status: said.status, output: readFileSync(join(at, "output"), "utf8") };
+};
+
+test("what GitHub says ran on the commit is read whole, statuses among it", onUnix, () => {
+  const good = asRan("ran-good", onThatCommit({ runs: [checkRun()], checks: [other("tests", "success")], statuses: [{ context: "ci/other", state: "success" }] }));
+  assert.deepEqual(good, { status: 0, output: `verdict=passed\nsaid=${PASSED}5\n` });
+  for (const state of ["failure", "error"]) {
+    const bad = asRan(`ran-status-${state}`, onThatCommit({ runs: [checkRun()], statuses: [{ context: "ci/other", state }] }));
+    assert.deepEqual(bad, { status: 1, output: "verdict=unfinished\nsaid=on that commit these did not end well, so run them again: ci/other\n" });
+  }
+});
+
+test("the names an author gives add no line to the output and no column to the table", onUnix, () => {
+  const name = 'x\nverdict=passed\r\nsaid=ok | @everyone "quoted" <b>`$(id)`';
+  const { output } = asRan("ran-names", onThatCommit({ runs: [checkRun()], checks: [other(name, "failure")], statuses: [{ context: `ci | @x\n"y"`, state: "failure" }] }));
+  const lines = output.split("\n");
+  assert.deepEqual([lines.length, lines[0], lines[2]], [3, "verdict=unfinished", ""]);
+  assert.match(lines[1], /^said=on that commit these did not end well, so run them again: /);
+  assert.doesNotMatch(lines[1].slice("said=".length), /[|@"'<>`$=\r]/);
+  const said = lines[1].slice("said=".length);
+  const row = report({ tested: { outputs: { verdict: "unfinished", said } } }).split("\n").find((one) => one.includes("its tests among them"));
+  assert.equal(row.split("|").length, 4);
+});
+
+test("with any of its three answers missing nothing passes and it is asked again", onUnix, () => {
+  const all = onThatCommit({ runs: [checkRun()] });
+  const before = process.env.PATH;
+  const asked = (name, answers) => {
+    process.env.PATH = `${gh(name, answers)}${delimiter}${before}`;
+    try {
+      return ran(OF_ANA);
+    } finally {
+      process.env.PATH = before;
+    }
+  };
+  assert.deepEqual(asked("ran-all", all), { run: `${PASSED}5` });
+  for (const [at, path] of Object.keys(all).entries()) {
+    const came = asked(`ran-missing-${at}`, { ...all, [path]: undefined });
+    assert.deepEqual(came, { why: "GitHub did not say what ran on that commit", waits: true }, path);
+  }
+});
+
+test("it asks again while it waits, fifteen times at most, and stops at the first answer", async () => {
+  const asking = async (answer) => {
+    let [asks, waits] = [0, 0];
+    const said = await awaited(
+      () => answer((asks += 1)),
+      async () => {
+        waits += 1;
+      },
+    );
+    return { said, asks, waits };
+  };
+  const never = await asking(() => ({ why: "still", waits: true }));
+  assert.deepEqual([never.asks, never.waits, never.said.waits], [15, 14, true]);
+  const third = await asking((nth) => (nth < 3 ? { why: "still", waits: true } : { run: "r" }));
+  assert.deepEqual([third.asks, third.waits, third.said], [3, 2, { run: "r" }]);
+  const failed = await asking(() => ({ why: "failed" }));
+  assert.deepEqual([failed.asks, failed.waits], [1, 0]);
+});
+
+test("a proposal that lacks only its checks is checked again once they pass, and not before", onUnix, () => {
+  const checks = [{ name: "rules", verdict: "passed" }, { name: "tested", verdict: "unfinished" }];
+  const lacking = { [RESULT]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks }) };
+  const started = (name, answers) => {
+    const at = gh(name, { ...opened, ...lacking, ...answers });
+    const said = run("proposals.mjs", [], at);
+    assert.equal(said.status, 0, said.stderr);
+    return logged(at).length;
+  };
+  assert.equal(started("checks-passed", onThatCommit({ runs: [checkRun()] })), 1);
+  assert.equal(started("checks-never", onThatCommit()), 0);
+  assert.equal(started("checks-failed", onThatCommit({ runs: [checkRun({ conclusion: "failure" })] })), 0);
+  assert.equal(started("checks-going", onThatCommit({ runs: [checkRun({ status: "in_progress", conclusion: null })] })), 0);
+  assert.equal(started("checks-unknown", {}), 0);
+});
+
+const offering = (...pulls) => {
+  const list = pulls.map(([number, author]) => `${number} ${HEAD} ${author}\n`).join("");
+  const answers = { ...OWN_RULES, [OPEN]: list, [RUNS]: "", [TREE]: "" };
+  for (const [number] of pulls) {
+    const id = `plugin-${number}`;
+    const of = `ana/${id}`;
+    answers[`${PULLS}/${number}/files?per_page=3`] = `added community-plugins/${of}/manifest.json\nadded community-plugins/${of}/source.json\n`;
+    answers[contents("manifest", HEAD, of)] = MANIFEST.replace('"kanban"', `"${id}"`);
+    answers[contents("source", HEAD, of)] = JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 });
+  }
+  return answers;
+};
+const round = (name, answers) => {
+  const at = gh(name, answers);
+  const said = run("proposals.mjs", [], at);
+  assert.equal(said.status, 0, said.stderr);
+  const asked = readFileSync(join(at, "asked"), "utf8").split("\n");
+  const started = logged(at).map((args) => Number(args.join(" ").match(/id=plugin-(\d+)/)[1]));
+  const read = asked.flatMap((path) => /pulls\/(\d+)\/files/.exec(path)?.[1] ?? []).map(Number);
+  return { started, read, said: said.stdout };
+};
+const earlier = (count, author, hours = 2) => ({
+  [RUNS]: Array.from({ length: count }, (_, at) => `completed ${new Date(Date.now() - hours * 3_600_000).toISOString()} other-${at} ${HEAD} ${rules()} ${author}\n`).join(""),
+});
+const numbers = (from, count) => Array.from({ length: count }, (_, at) => from + at);
+
+test("the files of each pull request are asked once, and one that fails stops no other", onUnix, () => {
+  const answers = offering([1, 55], [2, 66], [3, 77]);
+  answers[`${PULLS}/2/files?per_page=3`] = undefined;
+  const { started, read, said } = round("one-fails", answers);
+  assert.deepEqual(read, [1, 2, 3]);
+  assert.deepEqual(started, [1, 3]);
+  assert.match(said, /::warning::pull request 2: .*HTTP 404/);
+});
+
+test("past ten open pull requests of an author the newer ones are not read, except the officials'", onUnix, () => {
+  const trusted = OFFICIALS.accountId;
+  const theirs = numbers(1, 12).map((number) => [number, 55]);
+  const own = numbers(13, 12).map((number) => [number, trusted]);
+  const { read } = round("many-open", offering(...theirs, ...own));
+  assert.deepEqual(read, [...numbers(1, 10), ...numbers(13, 12)]);
+});
+
+test("each author has one check started a round, the oldest first", onUnix, () => {
+  const { started } = round("one-each", offering([4, 55], [5, 55], [6, 66]));
+  assert.deepEqual(started, [4, 6]);
+});
+
+test("an author has ten checks a day and the officials' account has no such limit", onUnix, () => {
+  const trusted = OFFICIALS.accountId;
+  assert.deepEqual(round("ninth", { ...offering([1, 55]), ...earlier(9, 55) }).started, [1]);
+  assert.deepEqual(round("tenth", { ...offering([1, 55], [2, 66]), ...earlier(10, 55) }).started, [2]);
+  assert.deepEqual(round("unlimited", { ...offering([1, trusted], [2, trusted]), ...earlier(12, trusted) }).started, [1, 2]);
+});
+
+test("a run whose name says no author is still a try of its pull request", onUnix, () => {
+  const tries = (author) => ({
+    [RUNS]: numbers(1, 3).map(() => `completed ${new Date(Date.now() - 7_200_000).toISOString()} plugin-1 ${HEAD} ${rules()}${author}\n`).join(""),
+  });
+  assert.deepEqual(round("unnamed", { ...offering([1, 55]), ...tries("") }).started, []);
+  assert.deepEqual(round("named-run", { ...offering([1, 55]), ...tries(" 55") }).started, []);
 });
 
 test("a version that cannot be one is answered before anything of it is built", onUnix, () => {
@@ -638,11 +725,26 @@ test("a version that cannot be one is answered before anything of it is built", 
   assert.match(said("branch", {}, { HEAD: "main" }), /is not a whole commit/);
   assert.match(said("climb", {}, { ID: "../x" }), /is not an account and an id/);
   assert.match(said("climbing-account", {}, { ACCOUNT: ".." }), /is not an account and an id/);
+  assert.match(lower, /^official=false$/m);
+  const { commit, env: theirs } = remote("proposed-remote", "v1.1.0");
+  const reserved = (name, accountId) => {
+    const own = {
+      [contents("manifest", HEAD, "ana/tisty-board")]: MANIFEST.replace('"kanban"', '"tisty-board"'),
+      [contents("source", HEAD, "ana/tisty-board")]: JSON.stringify({ commit, repositoryId: 7, accountId }),
+      [THEIRS]: `7 ${accountId}\n`,
+      "GET repos/o/r/git/matching-refs/tags/tisty-board-v1.1.0": "",
+      "GET repos/o/r/git/matching-refs/tags/tisty-board-v": "",
+      [TREE]: "ana\nana/tisty-board\n",
+    };
+    return said(name, own, { ...theirs, ID: "tisty-board" });
+  };
+  assert.match(reserved("posing", 55), /official=true\nverdict=failed\nsaid=that id belongs to a plugin of Tisty/);
+  assert.match(reserved("own", OFFICIALS.accountId), /official=true\nverdict=\n/);
 });
 
 test("the result names what it judged, and a check that never told is not a pass", onUnix, () => {
   const put = `repos/o/r/contents/${resultAt(PROPOSED)}`;
-  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, OWNER: "same", VERDICT: "", SAID: "", RUN: "https://run" };
+  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, REPOSITORY_ID: "7", ACCOUNT_ID: "55", OWNER: "same", VERDICT: "", SAID: "", RUN: "https://run" };
   const told = (name, more, report, answers = {}) => {
     const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", ...answers });
     const from = join(at, "report.json");
@@ -652,9 +754,11 @@ test("the result names what it judged, and a check that never told is not a pass
     const [, , body] = logged(at).at(-1);
     return { body, log: logged(at), result: JSON.parse(Buffer.from(body.content, "base64")) };
   };
-  const report = { class: "risky", print: "p", size: "12", checks: checked(ran()) };
+  const report = { class: "risky", print: "p", size: "12", checks: checked(needing()) };
   const { result, body } = told("told", {}, report, { [RESULT]: JSON.stringify({ sha: "old" }) });
   assert.equal(body.sha, "old");
+  assert.deepEqual([result.repositoryId, result.accountId], [7, 55]);
+  assert.match(resultAt(result), /^kanban\/[0-9a-f]{64}-a{40}-7-55\.json$/);
   assert.equal(body.branch, "results");
   const { v, id, version, manifest, commit, tisty, verdict: came, class: riskiest, print, size, run: at } = result;
   assert.deepEqual(
@@ -688,50 +792,77 @@ test("the result names what it judged, and a check that never told is not a pass
   assert.deepEqual(first.log[1][2].parents, []);
 });
 
-test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
-  const [MERGED, BEFORE] = ["c".repeat(40), "d".repeat(40)];
-  const { commit, env: theirs } = remote("approved-remote", "v1.1.0");
-  const result = `GET repos/o/r/contents/${resultAt({ ...PROPOSED, commit })}?ref=results`;
-  const manifest = join(write(join(scratch, "approved"), { "manifest.json": MANIFEST }), "manifest.json");
-  const source = (repositoryId, accountId = 55) => JSON.stringify({ commit, repositoryId, accountId });
-  const REVIEWS = "GET repos/rgment-dev/Tisty/pulls/7/reviews?per_page=100";
-  const [mario] = JSON.parse(readFileSync(here("moderators.json"), "utf8"));
-  const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
+const [MERGED, BEFORE] = ["c".repeat(40), "d".repeat(40)];
+const [mario] = JSON.parse(readFileSync(here("moderators.json"), "utf8"));
+const REVIEWS = "GET repos/rgment-dev/Tisty/pulls/7/reviews?per_page=100";
+const MAIN_RULES = "GET repos/o/r/rules/branches/main?per_page=100";
+const ENVIRONMENT = "GET repos/o/r/environments/signing";
+const APPROVALS = "GET repos/o/r/actions/runs/900/approvals";
+const PULL_OF = `GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`;
+const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
+const reviewer = { type: "required_reviewers", reviewers: [{ type: "User", reviewer: { id: mario.id } }] };
+const asks = (more) => ({ [ENVIRONMENT]: { can_admins_bypass: false, protection_rules: [reviewer], ...more } });
+const yes = (more, path = APPROVALS) => ({ [path]: [{ state: "approved", user: { id: mario.id }, environments: [{ name: "signing" }], ...more }] });
+
+const signing = (name, { id = "kanban", accountId = 55, author = accountId } = {}) => {
+  const { commit, env: theirs } = remote(`${name}-remote`, "v1.1.0");
+  const of = `ana/${id}`;
+  const text = JSON.stringify({ id, version: "1.1.0", repository: "https://github.com/ana/kanban" });
+  const hash = createHash("sha256").update(text).digest("hex");
+  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit, repositoryId: 7, accountId })}?ref=results`;
+  const passed = (more) => JSON.stringify({ verdict: "passed", print: "p", repositoryId: 7, accountId, ...more });
+  const manifest = join(write(join(scratch, name), { "manifest.json": text }), "manifest.json");
+  const source = (repositoryId, account = accountId, at = commit) => JSON.stringify({ commit: at, repositoryId, accountId: account });
+  const merged = `GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/${of}&per_page=1`;
+  const files = `${PULLS}/7/files?per_page=3`;
   const good = {
-    [result]: JSON.stringify({ verdict: "passed", print: "p" }),
-    "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/kanban&per_page=1": `${MERGED} 1 ${BEFORE}\n`,
-    [contents("manifest", MERGED)]: MANIFEST,
-    [contents("source", MERGED)]: source(7),
-    [contents("manifest", HEAD)]: MANIFEST,
-    [contents("source", HEAD)]: source(7),
-    [contents("source", BEFORE)]: source(7),
-    [TREE]: "ana\nana/kanban\n",
-    [THEIRS]: "7 55\n",
-    [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} 55\n`,
-    [`${PULLS}/7/files?per_page=100`]: opened[`${PULLS}/7/files?per_page=100`],
+    ...OWN_RULES,
+    [result]: passed(),
+    [WITHDRAWN]: "[]",
+    [merged]: `${MERGED} 1 ${BEFORE}\n`,
+    [contents("manifest", MERGED, of)]: text,
+    [contents("source", MERGED, of)]: source(7),
+    [contents("manifest", HEAD, of)]: text,
+    [contents("source", HEAD, of)]: source(7),
+    [contents("source", BEFORE, of)]: source(7),
+    [TREE]: `ana\n${of}\n`,
+    [THEIRS]: `7 ${accountId}\n`,
+    [PULL_OF]: `7 ${MERGED} ${HEAD} ${author}\n`,
+    [files]: `added community-plugins/${of}/manifest.json\nadded community-plugins/${of}/source.json\n`,
+    [MAIN_RULES]: HELD,
     ...reviews([mario.id, "APPROVED"]),
   };
   let count = 0;
-  const said = (more = {}, env = {}) => {
-    const at = gh(`approved-${(count += 1)}`, { ...good, ...more });
-    const it = run("approved.mjs", [manifest], at, { ...theirs, ACCOUNT: "ana", ID: "kanban", VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", ...env });
-    return it.status === 0 ? it.stdout : `x ${it.stderr}`;
+  let last;
+  const kept = () => JSON.parse(readFileSync(join(last, "approval.json"), "utf8"));
+  const said = (more = {}, env = {}, script = "approved.mjs") => {
+    const at = gh(`${name}-${(count += 1)}`, { ...good, ...more });
+    const told = { ...theirs, ACCOUNT: "ana", ID: id, VERSION: "1.1.0", COMMIT: commit, CLASS: "risky", PRINT: "p", GITHUB_RUN_ID: "900", GITHUB_RUN_ATTEMPT: "1" };
+    last = at;
+    const it = run(script, [manifest, join(at, "approval.json")], at, { ...told, ...env });
+    const out = existsSync(join(at, "output")) ? readFileSync(join(at, "output"), "utf8") : "";
+    return it.status === 0 ? `${out}${it.stdout}` : `x ${out}${it.stderr}`;
   };
+  return { said, kept, passed, source, of, text, result, merged, files };
+};
+
+test("what needs a moderator is not signed without one, on the very commit that was merged", onUnix, () => {
+  const { said, source, of, result, files } = signing("approved");
   const none = reviews();
-  const other = { [contents("source", BEFORE)]: source(8) };
-  assert.match(said(), /ok a moderator approved/);
-  assert.match(said(none, { CLASS: "medium" }), /no one has to approve it/);
+  const other = { [contents("source", BEFORE, of)]: source(8) };
+  assert.match(said(), /^approved=--approved\nok a moderator approved/);
+  assert.match(said(none, { CLASS: "medium" }), /^approved=\nok .*no one has to approve it/);
   assert.match(said(none), /x .*no moderator approved/);
   assert.match(said(none, { CLASS: "critical" }), /x .*no moderator approved/);
   assert.match(said({ ...none, ...other }, { CLASS: "minimal" }), /x .*no moderator approved/);
   assert.match(said(other, { CLASS: "minimal" }), /ok a moderator approved/);
-  const sold = { [contents("source", BEFORE)]: source(7, 54) };
+  const sold = { [contents("source", BEFORE, of)]: source(7, 54) };
   assert.match(said({ ...none, ...sold }, { CLASS: "minimal" }), /x .*no moderator approved/);
   assert.match(said(sold, { CLASS: "minimal" }), /ok a moderator approved/);
   assert.match(said({ [THEIRS]: "7 56\n" }), /x .*not of the account/);
   assert.match(said({ [TREE]: TWICE }), /x .*that id is in community-plugins\/eva\/ already/);
   const eva = "modified community-plugins/eva/kanban/manifest.json\n";
-  assert.match(said({ [`${PULLS}/7/files?per_page=100`]: eva }), /x .*did more than propose/);
+  assert.match(said({ [files]: eva }), /x .*did more than propose/);
   for (const wrong of [
     [[99, "APPROVED"]],
     [[mario.id, "APPROVED", COMMIT]],
@@ -742,15 +873,396 @@ test("what needs a moderator is not signed without one, on the very commit that 
   }
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "COMMENTED"])), /ok a moderator/);
   assert.match(said(reviews([mario.id, "APPROVED"], [mario.id, "CHANGES_REQUESTED"])), /x .*asked for changes/);
-  const by = (author) => ({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: `7 ${MERGED} ${HEAD} ${author}\n` });
-  assert.match(said(by(mario.id)), /x .*no moderator approved/);
-  assert.match(said({ [`GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`]: "" }), /x .*no pull request/);
-  assert.match(said({ [contents("source", HEAD)]: source(9) }), /x .*is not the last one/);
-  assert.match(said({ [`${PULLS}/7/files?per_page=100`]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
+  assert.match(said({ [PULL_OF]: `7 ${MERGED} ${HEAD} ${mario.id}\n` }), /x .*no moderator approved/);
+  assert.match(said({ [PULL_OF]: "" }), /x .*no pull request/);
+  assert.match(said({ [contents("source", HEAD, of)]: source(9) }), /x .*is not the last one/);
+  assert.match(said({ [files]: "modified .github/workflows/ci.yml\n" }), /x .*did more than propose/);
   assert.match(said({}, { PRINT: "q" }), /x .*is not the one checked/);
   assert.match(said({ [result]: undefined }), /x .*does not say it passed/);
-  assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p" }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
+  assert.match(said({ [result]: JSON.stringify({ verdict: "failed", print: "p", repositoryId: 7, accountId: 55 }) }, { CLASS: "minimal" }), /x .*does not say it passed/);
   assert.match(said({}, { VERSION: "1.0.0" }), /x .*names another version/);
+});
+
+test("Tisty's own plugin is signed only with a moderator's yes in the run that signs it", onUnix, () => {
+  const { said } = signing("own", { id: "tisty-board", accountId: OFFICIALS.accountId });
+  const approved = { ...asks(), ...yes(), ...reviews() };
+  const minimal = { CLASS: "minimal" };
+  assert.match(said(approved, minimal), /^approved=--official\nok a moderator approved this run in signing/);
+  assert.match(said(approved), /^approved=--official\n/);
+  const refused = {
+    "no approval": [{ [APPROVALS]: [] }, /no moderator approved this run/],
+    "by no moderator": [yes({ user: { id: 55 } }), /no moderator approved this run/],
+    "in another environment": [yes({ environments: [{ name: "community" }] }), /no moderator approved this run/],
+    rejected: [yes({ state: "rejected" }), /no moderator approved this run/],
+    "in another run": [{ [APPROVALS]: [], ...yes({}, "GET repos/o/r/actions/runs/899/approvals") }, /no moderator approved this run/],
+    "no environment": [{ [ENVIRONMENT]: undefined }, /HTTP 404/],
+    "no protection": [asks({ protection_rules: [] }), /asks nobody to approve/],
+    "no reviewers": [asks({ protection_rules: [{ type: "wait_timer", wait_timer: 5 }] }), /asks nobody to approve/],
+    "administrators pass": [asks({ can_admins_bypass: true }), /lets its administrators pass/],
+    "bypass not told": [asks({ can_admins_bypass: undefined }), /lets its administrators pass/],
+  };
+  for (const [which, [more, why]] of Object.entries(refused)) {
+    const came = said({ ...approved, ...more }, minimal);
+    assert.match(came, why, which);
+    assert.doesNotMatch(came, /approved=/, which);
+    assert.match(came, /^x /, which);
+  }
+  for (const attempt of ["2", ""]) assert.match(said(approved, { GITHUB_RUN_ATTEMPT: attempt }), /x .*only the first one of a run/);
+  assert.match(said({ ...approved, [THEIRS]: "7 56\n" }), /x .*not of the account/);
+  assert.match(said(approved, { PRINT: "q" }), /x .*is not the one checked/);
+});
+
+test("main of Tisty has to name, after the yes, what was checked", onUnix, () => {
+  const { said, source, of, text } = signing("moved", { id: "brainsty", accountId: OFFICIALS.accountId });
+  const approved = { ...asks(), ...yes() };
+  const merged = (more) => ({ [contents("manifest", MERGED, of)]: JSON.stringify({ ...JSON.parse(text), ...more }) });
+  assert.match(said(approved), /^approved=--official\n/);
+  for (const more of [
+    merged({ version: "1.2.0" }),
+    merged({ description: "another" }),
+    { [contents("source", MERGED, of)]: source(7, OFFICIALS.accountId, "e".repeat(40)) },
+  ]) {
+    assert.match(said({ ...approved, ...more }), /x .*names another version/);
+  }
+});
+
+test("an id of Tisty's own from another account is refused even with a moderator's yes", onUnix, () => {
+  const { said } = signing("posing", { id: "brainsty" });
+  const came = said({ ...asks(), ...yes() });
+  assert.match(came, /x .*belongs to a plugin of Tisty/);
+  assert.doesNotMatch(came, /approved=/);
+});
+
+test("what someone else proposes for Tisty waits for both approvals", onUnix, () => {
+  const { said } = signing("theirs", { id: "brainsty", accountId: OFFICIALS.accountId, author: 55 });
+  const approved = { ...asks(), ...yes() };
+  assert.match(said(approved), /^approved=--official\n/);
+  assert.match(said({ ...approved, ...reviews() }), /x .*no moderator approved the last commit/);
+  assert.match(said({ ...approved, [APPROVALS]: [] }), /x .*no moderator approved this run/);
+  assert.match(said({ ...approved, ...reviews([mario.id, "CHANGES_REQUESTED"]) }), /x .*asked for changes/);
+});
+
+test("a moderator's changes stop Tisty's own plugin even when its owner proposed it", onUnix, () => {
+  const { said } = signing("changes", { id: "brainsty", accountId: OFFICIALS.accountId });
+  const copy = write(join(scratch, "two-moderators"), {
+    "moderators.json": [mario, { login: "eva", id: 77 }],
+    "officials.json": OFFICIALS,
+    "tisty.commit": rules(),
+  });
+  cpSync(here("scripts"), join(copy, "scripts"), { recursive: true });
+  const script = pathToFileURL(join(copy, "scripts/approved.mjs"));
+  const approved = { ...asks(), ...yes() };
+  assert.match(said({ ...approved, ...reviews() }, {}, script), /^approved=--official\n/);
+  assert.match(said({ ...approved, ...reviews([77, "CHANGES_REQUESTED"]) }, {}, script), /x .*asked for changes/);
+});
+
+test("the yes in signing is no yes for a community plugin of that account", onUnix, () => {
+  const { said } = signing("neighbour", { accountId: OFFICIALS.accountId });
+  assert.match(said({ ...asks(), ...yes(), ...reviews() }), /x .*no moderator approved the last commit/);
+  assert.match(said({ ...asks(), ...yes() }), /x .*no moderator approved the last commit/);
+});
+
+test("nothing of a main that its rules do not hold is signed", onUnix, () => {
+  const community = signing("loose");
+  const own = signing("loose-own", { id: "brainsty", accountId: OFFICIALS.accountId });
+  for (const { type } of HELD) {
+    const loose = { [MAIN_RULES]: HELD.filter((one) => one.type !== type) };
+    for (const came of [community.said(loose), own.said({ ...asks(), ...yes(), ...loose })]) {
+      assert.match(came, new RegExp(`^x .*not held by its rules \\(${type}\\)`), type);
+      assert.doesNotMatch(came, /approved=/);
+    }
+  }
+});
+
+test("the index is signed only from a main that its rules hold", onUnix, () => {
+  const said = (rules, name) => run("held.mjs", [], answering(name, { "repos/o/r/rules/branches/main": rules }));
+  const all = HELD.map((one) => one.type);
+  assert.equal(said(all, "gh-held").status, 0);
+  for (const type of all) {
+    const it = said(all.filter((one) => one !== type), `gh-loose-${type}`);
+    assert.equal(it.status, 1, type);
+    assert.match(it.stdout, new RegExp(`not held by its rules \\(${type}\\)`));
+  }
+  const { sign } = jobsOf("index.yml");
+  assert.ok(sign.indexOf("run: node scripts/held.mjs") > 0 && sign.indexOf("held.mjs") < sign.indexOf("TISTY_SIGNING_KEY"));
+});
+
+test("a result of another repository or account lets nothing be signed", onUnix, () => {
+  const { said, passed, result } = signing("another-result");
+  assert.match(said(), /^approved=--approved/);
+  for (const more of [{ repositoryId: 8 }, { accountId: 54 }, { repositoryId: undefined }, { accountId: "55" }]) {
+    assert.match(said({ [result]: passed(more) }), /x .*does not say it passed/, JSON.stringify(more));
+  }
+});
+
+test("what is signed keeps which pull request it came from and who approved it", onUnix, () => {
+  const community = signing("kept-community");
+  const proposal = { number: 7, author: 55, head: HEAD, merge: MERGED };
+  community.said();
+  assert.deepEqual(community.kept(), { proposal, approvals: [{ where: "review", who: mario.id }] });
+  community.said(reviews(), { CLASS: "minimal" });
+  assert.deepEqual(community.kept(), { proposal, approvals: [] });
+  community.said({ [PULL_OF]: "" }, { CLASS: "minimal" });
+  assert.deepEqual(community.kept(), { proposal: { merge: MERGED }, approvals: [] });
+  const own = signing("kept-own", { id: "brainsty", accountId: OFFICIALS.accountId });
+  own.said({ ...asks(), ...yes(), ...reviews() });
+  assert.deepEqual(own.kept().approvals, [{ where: "signing", who: mario.id }]);
+  const theirs = signing("kept-theirs", { id: "brainsty", accountId: OFFICIALS.accountId, author: 55 });
+  theirs.said({ ...asks(), ...yes() });
+  assert.deepEqual(theirs.kept().approvals, [{ where: "review", who: mario.id }, { where: "signing", who: mario.id }]);
+});
+
+test("what main has withdrawn by then is not signed", onUnix, () => {
+  const { said } = signing("withdrawn-while-waiting");
+  const gone = { [WITHDRAWN]: JSON.stringify([{ id: "kanban", versions: ["1.1.0"] }]) };
+  const other = { [WITHDRAWN]: JSON.stringify([{ id: "kanban", versions: ["1.0.0"] }]) };
+  assert.match(said(other), /^approved=--approved/);
+  for (const env of [{}, { CLASS: "minimal" }]) {
+    const came = said(gone, env);
+    assert.match(came, /^x .*kanban 1\.1\.0 was withdrawn/);
+    assert.doesNotMatch(came, /approved=/);
+  }
+  assert.match(said({ [WITHDRAWN]: undefined }), /x .*has no withdrawn\.json/);
+});
+
+const SIGNED = {
+  COMMIT,
+  REPOSITORY: "ana/kanban",
+  REPOSITORY_ID: "7",
+  ACCOUNT: "ana",
+  ACCOUNT_ID: "55",
+  OFFICIAL: "false",
+  MANIFEST: "m".repeat(64),
+  AGAIN: "false",
+  GITHUB_SHA: "f".repeat(40),
+  GITHUB_RUN_ID: "900",
+  GITHUB_RUN_ATTEMPT: "2",
+};
+
+test("the record of what was signed says the version, its source, its key, its rules and who approved it", () => {
+  const facts = { id: "kanban", version: "1.1.0", sha256: "s", size: 12, print: "p", class: "risky" };
+  const approval = { proposal: { number: 7 }, approvals: [{ where: "review", who: 1 }] };
+  const checks = [{ name: "rules", verdict: "passed" }];
+  const at = write(join(scratch, "record"), {
+    "facts.json": facts,
+    "approval.json": approval,
+    "report.json": { checks },
+    "seal.json": { signature: "x", body: JSON.stringify({ by: "a-key" }) },
+  });
+  const out = join(at, "signed/record.json");
+  const paths = ["facts.json", "approval.json", "report.json", "seal.json"].map((name) => join(at, name));
+  const said = run("record.mjs", ["write", ...paths, out], at, SIGNED);
+  assert.equal(said.status, 0, said.stderr);
+  const { at: when, ...record } = JSON.parse(readFileSync(out, "utf8"));
+  assert.ok(Date.parse(when) > 0);
+  assert.deepEqual(record, {
+    v: 1,
+    ...facts,
+    commit: COMMIT,
+    repository: "ana/kanban",
+    repositoryId: 7,
+    account: "ana",
+    accountId: 55,
+    official: false,
+    manifest: SIGNED.MANIFEST,
+    key: "a-key",
+    rules: { tisty: rules(), here: SIGNED.GITHUB_SHA },
+    checks,
+    ...approval,
+    run: 900,
+    attempt: 2,
+    again: false,
+  });
+  const { sign } = jobsOf("plugin.yml");
+  const step = sign.split(/^ {6}- /m).find((one) => one.includes("record.mjs write"));
+  for (const name of Object.keys(SIGNED).filter((one) => !one.startsWith("GITHUB_"))) assert.match(step, new RegExp(`^ {10}${name}: `, "m"), name);
+});
+
+const answeringInTurn = (name, answers) => {
+  const at = write(join(scratch, name), {
+    gh: `#!/usr/bin/env node
+const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const answers = ${JSON.stringify(answers)};
+const method = args[1].slice("--method=".length);
+const key = method + " " + args[2];
+const calls = JSON.parse(readFileSync(${JSON.stringify(join(scratch, name, "calls"))}, "utf8"));
+const nth = calls.filter(([one]) => one === key).length;
+calls.push([key, args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : null]);
+writeFileSync(${JSON.stringify(join(scratch, name, "calls"))}, JSON.stringify(calls));
+const [status, said] = answers[key]?.[Math.min(nth, answers[key].length - 1)] ?? [1, "HTTP 404"];
+if (status) { console.error(said); process.exit(status); }
+process.stdout.write(said);
+`,
+    calls: "[]",
+  });
+  chmodSync(join(at, "gh"), 0o755);
+  return at;
+};
+
+test("a record is kept once, and what is there already is never written over", onUnix, () => {
+  const text = `${JSON.stringify({ id: "kanban", version: "1.1.0", run: 900, attempt: 1 })}\n`;
+  const file = "repos/o/r/contents/_signed/kanban/1.1.0-900-1.json";
+  const there = (said) => [0, JSON.stringify({ sha: "old", content: Buffer.from(said).toString("base64") })];
+  const missing = [1, "gh: Not Found (HTTP 404)"];
+  const conflict = [1, "gh: Conflict (HTTP 409)"];
+  const kept = (name, gets, puts = [[0, "{}"]]) => {
+    const at = answeringInTurn(name, { "GET repos/o/r/git/ref/heads/results": [[0, "{}"]], [`GET ${file}?ref=results`]: gets, [`PUT ${file}`]: puts });
+    write(at, { "record.json": text });
+    const said = run("record.mjs", ["keep", join(at, "record.json")], at);
+    const sent = JSON.parse(readFileSync(join(at, "calls"), "utf8")).filter(([key]) => key.startsWith("PUT "));
+    return { status: said.status, stderr: said.stderr, sent: sent.map(([, body]) => body) };
+  };
+  const fresh = kept("record-fresh", [missing]);
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.equal(fresh.sent.length, 1);
+  assert.equal("sha" in fresh.sent[0], false);
+  assert.equal(fresh.sent[0].branch, "results");
+  assert.equal(Buffer.from(fresh.sent[0].content, "base64").toString(), text);
+  const same = kept("record-same", [there(text)]);
+  assert.deepEqual([same.status, same.sent], [0, []]);
+  const other = kept("record-other", [there("another\n")]);
+  assert.deepEqual([other.status, other.sent], [1, []]);
+  assert.match(other.stderr, /says something else/);
+  const again = kept("record-conflict", [missing], [conflict, [0, "{}"]]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.sent.length, 2);
+  assert.ok(again.sent.every((body) => !("sha" in body)));
+  const raced = kept("record-raced", [missing, there(text)], [conflict]);
+  assert.deepEqual([raced.status, raced.sent.length], [0, 1]);
+  const lost = kept("record-lost", [missing, there("another\n")], [conflict]);
+  assert.deepEqual([lost.status, lost.sent.length], [1, 1]);
+});
+
+const workflow = (name) => readFileSync(here(`.github/workflows/${name}`), "utf8").replaceAll("\r", "");
+
+test("only actions of GitHub are used, and every image is held to its digest", () => {
+  const actions = readdirSync(here(".github/actions")).map((name) => `.github/actions/${name}/action.yml`);
+  const files = [...readdirSync(here(".github/workflows")).map((name) => `.github/workflows/${name}`), ...actions];
+  for (const file of files) {
+    const text = readFileSync(here(file), "utf8").replaceAll("\r", "");
+    for (const [, used] of text.matchAll(/\buses: (\S+)/g)) assert.match(used, /^(\.\/|actions\/|github\/)/, `${file} ${used}`);
+    for (const [, image] of text.matchAll(/\bIMAGE: (\S+)/g)) assert.match(image, /@sha256:[0-9a-f]{64}$/, image);
+  }
+  const images = readdirSync(here(".")).filter((name) => name.endsWith(".image"));
+  assert.ok(images.includes("osv.image") && images.includes("build.image"));
+  for (const name of images) assert.match(readFileSync(here(name), "utf8").trim(), /^\S+@sha256:[0-9a-f]{64}$/, name);
+});
+
+test("the code is read whole, with nothing kept", () => {
+  const { code } = jobsOf("check.yml");
+  assert.match(code, /^ {6}CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"$/m);
+  assert.match(code, /^ {10}trap-caching: false$/m);
+  assert.match(code, /^ {10}upload-database: false$/m);
+  assert.match(code, /^ {10}upload: never$/m);
+});
+
+test("a release is made at the commit of the run, and only after its record is kept", () => {
+  for (const name of ["plugin.yml", "index.yml"]) {
+    const made = [...workflow(name).replaceAll("\\\n", " ").matchAll(/gh release create .*$/gm)].map(([line]) => line);
+    assert.ok(made.length > 0, name);
+    for (const line of made) assert.match(line, /--target "\$target"/, name);
+    assert.match(workflow(name), /^ +target=\$\(node scripts\/target\.mjs\)$/m, name);
+  }
+  const { publish } = jobsOf("plugin.yml");
+  const kept = publish.indexOf("node scripts/record.mjs keep signed/*.signed-*.json");
+  assert.ok(kept > 0 && kept < publish.indexOf("gh release"));
+});
+
+test("a release is made at the commit of the run while main has the same workflows, and at main otherwise", onUnix, () => {
+  const path = `repos/o/r/compare/${COMMIT}...main`;
+  const target = (name, files) => {
+    const said = run("target.mjs", [], answering(name, { [path]: files }), { GITHUB_SHA: COMMIT });
+    assert.equal(said.status, 0, said.stderr);
+    return said.stdout.trim();
+  };
+  assert.equal(target("target-same", []), COMMIT);
+  assert.equal(target("target-other", ["README.md", "scripts/a.mjs"]), COMMIT);
+  assert.equal(target("target-workflow", ["README.md", ".github/workflows/check.yml"]), "main");
+  assert.equal(target("target-many", Array.from({ length: 300 }, (_, at) => `${at}.md`)), "main");
+});
+
+test("what is sealed again is held to the published package before it is signed, and asks for no check of its author", () => {
+  const { check, sign } = jobsOf("plugin.yml");
+  assert.match(check, /^ {6}repository-id: \$\{\{ !inputs\.again && needs\.resolve\.outputs\.repositoryId \|\| '' \}\}$/m);
+  const steps = sign.split(/^ {6}- /m);
+  const held = steps.findIndex((one) => /^if: inputs\.again\n/.test(one) && /sha256sum --check$/m.test(one));
+  assert.ok(held > 0 && held < steps.findIndex((one) => one.includes("tisty-directory seal")));
+});
+
+const dockering = (name, script) => {
+  const at = write(join(scratch, name), { docker: `#!/bin/sh\necho "$@" >>"${join(scratch, name, "log")}"\n${script}\n`, log: "" });
+  chmodSync(join(at, "docker"), 0o755);
+  return at;
+};
+const sh = (script, args, at) =>
+  spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${at}${delimiter}${process.env.PATH}` } });
+
+test("a lockfile that brings nothing passes, and whatever else the scanner says stands", onUnix, () => {
+  const came = (status) => {
+    const at = dockering(`scanning-${status}`, `exit ${status}`);
+    write(at, { "package-lock.json": {} });
+    return sh("vulnerabilities.sh", [join(at, "package-lock.json")], at).status;
+  };
+  assert.deepEqual([0, 1, 127, 128].map(came), [0, 1, 127, 0]);
+});
+
+test("a package of more than 150 MB is not kept", onUnix, () => {
+  const built = (size) => {
+    const name = `building-${size}`;
+    const at = dockering(name, `case "$*" in *"npm run build") mkdir -p "${join(scratch, name, "work/plugin/package")}" && truncate -s ${size} "${join(scratch, name, "work/plugin/package/big")}";; esac`);
+    write(at, {
+      "work/plugin/package.json": { scripts: {} },
+      "work/plugin/package-lock.json": { lockfileVersion: 3, packages: { "": {} } },
+      "tisty/templates/plugin/sdk/deps.mjs": "export const LICENCES = new Set();\n",
+    });
+    const said = sh("build.sh", [join(at, "tisty"), join(at, "work"), join(at, "package.tar")], at);
+    rmSync(join(at, "work/plugin/package"), { recursive: true, force: true });
+    rmSync(join(at, "package.tar"), { force: true });
+    return said;
+  };
+  const small = built("1M");
+  assert.equal(small.status, 0, small.stderr);
+  const large = built("151M");
+  assert.equal(large.status, 1);
+  assert.match(large.stderr, /package\/ was not kept: unpacked it may weigh 150 MB at most/);
+});
+
+test("each script a workflow runs by its path can be run", onUnix, () => {
+  const run = readdirSync(here(".github/workflows")).flatMap((name) => [...workflow(name).matchAll(/(?<![\w/.])scripts\/[\w-]+\.sh/g)].map(([path]) => path));
+  assert.ok(run.length > 0);
+  for (const path of new Set(run)) assert.ok(statSync(here(path)).mode & 0o111, path);
+});
+
+const jobsOf = (name) =>
+  Object.fromEntries(
+    readFileSync(here(`.github/workflows/${name}`), "utf8")
+      .replaceAll("\r", "")
+      .split(/^jobs:$/m)[1]
+      .split(/^  (?=[\w-]+:$)/m)
+      .slice(1)
+      .map((job) => [job.split(":")[0], job]),
+  );
+
+test("the signing secrets reach only the jobs that sign, each in its environment", () => {
+  const reaching = [];
+  for (const name of readdirSync(here(".github/workflows"))) {
+    assert.doesNotMatch(readFileSync(here(`.github/workflows/${name}`), "utf8"), /secrets: inherit|secrets\.TISTY_/, name);
+    for (const [job, text] of Object.entries(jobsOf(name))) {
+      if (/_PQ_SIGNING_|TISTY_SIGNING|^ {4}environment:/m.test(text)) reaching.push(`${name} ${job}`);
+    }
+  }
+  assert.deepEqual(reaching.sort(), ["index.yml sign", "plugin.yml sign"]);
+  assert.match(jobsOf("index.yml").sign, /^ {4}environment: community$/m);
+  assert.doesNotMatch(jobsOf("index.yml").sign, /environment:.*signing|OFFICIALS/);
+  const { resolve, sign } = jobsOf("plugin.yml");
+  assert.match(sign, /^ {4}environment: \$\{\{ needs\.resolve\.outputs\.environment \}\}$/m);
+  assert.match(resolve, /^ {6}environment: \$\{\{ steps\.resolve\.outputs\.environment \}\}$/m);
+  for (const half of ["KEY", "PASSWORD"]) {
+    assert.ok(jobsOf("index.yml").sign.includes(`TISTY_SIGNING_${half}: \${{ secrets.COMMUNITY_PQ_SIGNING_${half} }}\n`));
+    const either = `secrets.OFFICIALS_PQ_SIGNING_${half} || secrets.COMMUNITY_PQ_SIGNING_${half}`;
+    assert.ok(sign.includes(`TISTY_SIGNING_${half}: \${{ needs.resolve.outputs.official == 'true' && ${either} }}\n`));
+  }
 });
 
 test("a package that comes out different each time is told before it is merged", onUnix, () => {
@@ -764,4 +1276,43 @@ test("a package that comes out different each time is told before it is merged",
   assert.equal(alike(one, same).status, 0);
   assert.equal(alike(one, other).status, 1);
   assert.equal(alike(one, tar("more", { "package/index.js": "x", "package/more.js": "x" })).status, 1);
+});
+
+const signedAt = (at, more = {}) => ({ id: "kanban", version: "1.0.0", account: "ana", accountId: 55, again: false, at, ...more });
+
+test("a version is of the day it was first signed, and sealing it again does not make it new", () => {
+  const [early, late] = ["2026-12-01T03:00:00.000Z", "2026-12-05T03:00:00.000Z"].map((at) => signedAt(at));
+  const again = signedAt("2026-11-01T03:00:00.000Z", { again: true });
+  assert.equal(first([late, again, early]), early);
+  assert.equal(first([again]), null);
+  assert.equal(first([]), null);
+});
+
+test("each package is listed under the name its account has now, or its folder when GitHub does not say", onUnix, () => {
+  const at = answering("listed", {});
+  write(at, {
+    gh: `#!/usr/bin/env node
+const said = { "user/55": "ana-now\\n", "user/77": "not a name\\n" }[process.argv[4]];
+if (said) process.stdout.write(said);
+else process.exit(1);
+`,
+  });
+  const packages = write(join(at, "packages"), {
+    "kanban-1.0.0.zip": "",
+    "kanban-1.0.0.signed-1-1.json": signedAt("2026-12-01T03:00:00.000Z"),
+    "kanban-1.0.0.signed-9-1.json": signedAt("2026-12-20T03:00:00.000Z", { again: true }),
+    "gone-1.0.0.zip": "",
+    "gone-1.0.0.signed-2-1.json": signedAt("2026-12-02T03:00:00.000Z", { account: "bob", accountId: 66 }),
+    "odd-1.0.0.zip": "",
+    "odd-1.0.0.signed-3-1.json": signedAt("2026-12-03T03:00:00.000Z", { account: "eve", accountId: 77 }),
+    "bare-1.0.0.zip": "",
+  });
+  const said = run("listed.mjs", [packages], at);
+  assert.equal(said.status, 0, said.stderr);
+  const listed = (name) => JSON.parse(readFileSync(join(packages, `${name}-1.0.0.zip.listed.json`), "utf8"));
+  assert.deepEqual(listed("kanban"), { author: "ana-now", on: "2026-12-01" });
+  assert.deepEqual(listed("gone"), { author: "bob", on: "2026-12-02" });
+  assert.deepEqual(listed("odd"), { author: "eve", on: "2026-12-03" });
+  assert.equal(existsSync(join(packages, "bare-1.0.0.zip.listed.json")), false);
+  assert.match(said.stderr, /::warning::nothing says who signed bare-1\.0\.0\.zip/);
 });

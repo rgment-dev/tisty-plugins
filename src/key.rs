@@ -5,8 +5,8 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 use tisty_plugin::sealed::{Key, Sealed};
 
-pub const KEY: &str = "TISTY_COMMUNITY_KEY";
-pub const PASSWORD: &str = "TISTY_COMMUNITY_PASSWORD";
+pub const KEY: &str = "TISTY_SIGNING_KEY";
+pub const PASSWORD: &str = "TISTY_SIGNING_PASSWORD";
 const MINISIGN: &str = "MINISIGN";
 
 pub struct Signer {

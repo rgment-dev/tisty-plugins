@@ -2,16 +2,23 @@ use tisty_plugin::archive::{LIMITS, contents};
 use tisty_plugin::manifest;
 use tisty_plugin::package::Package;
 use tisty_plugin::permission::Class;
+use tisty_plugin::reserved;
 use tisty_plugin::trust::{Level, to_sign};
 
 use crate::key::Signer;
 use crate::keys::Held;
 use crate::package::{admitted, facts};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Approved {
+    ByModerator,
+    ByOwner,
+}
+
 pub struct Checked<'a> {
     pub sha256: &'a str,
     pub manifest: &'a [u8],
-    pub approved: bool,
+    pub approved: Option<Approved>,
 }
 
 pub fn sealed(
@@ -27,7 +34,18 @@ pub fn sealed(
             facts.sha256, checked.sha256
         ));
     }
-    if facts.class >= Class::Risky && !checked.approved {
+    let official = reserved(&facts.id);
+    if official != (checked.approved == Some(Approved::ByOwner)) {
+        return Err(if official {
+            format!(
+                "{} is an id of Tisty's own, and its owner did not approve it",
+                facts.id
+            )
+        } else {
+            format!("{} is not an id of Tisty's own", facts.id)
+        });
+    }
+    if facts.class >= Class::Risky && checked.approved.is_none() {
         return Err(format!(
             "{} asks for a {} permission, and nobody approved it",
             facts.id,
@@ -40,13 +58,16 @@ pub fn sealed(
         return Err("the package's manifest.json is not the one merged in Tisty".into());
     }
     let said = manifest::read(package.manifest()).map_err(|e| e.to_string())?;
-    let level = if checked.approved {
-        Level::Reviewed
-    } else {
-        Level::Listed
+    let level = match checked.approved {
+        Some(_) => Level::Reviewed,
+        None => Level::Listed,
     };
-    let body = to_sign(held.community()?, level, &said, &package)
-        .ok_or("the seal could not be written")?;
+    let key = if official {
+        held.officials()?
+    } else {
+        held.community()?
+    };
+    let body = to_sign(key, level, &said, &package).ok_or("the seal could not be written")?;
     let seal = serde_json::to_vec(&signer.sealed(body)?).map_err(|e| e.to_string())?;
     admitted(bytes, &seal, held.trust())?;
     Ok(seal)

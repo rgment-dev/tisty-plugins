@@ -24,6 +24,10 @@ on:
       manifest:
         required: false
         type: string
+      official:
+        description: Whether it is one of Tisty's own
+        required: false
+        type: boolean
     secrets:
       VIRUSTOTAL_KEY:
         required: false
@@ -117,12 +121,13 @@ jobs:
           scripts/same.sh "$SOURCE/manifest.json" "$MANIFEST" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: judge
         env:
+          OFFICIAL: ${{ inputs.official && '--official' || '' }}
           SOURCE: plugin/${{ inputs.path }}
         run: |
           set -o pipefail
           echo '```text' >>"$GITHUB_STEP_SUMMARY"
           trap 'echo "\`\`\`" >>"$GITHUB_STEP_SUMMARY"' EXIT
-          scripts/judge.sh tisty "$SOURCE" built/package.tar checked 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/judge.sh tisty "$SOURCE" built/package.tar checked $OFFICIAL 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           for fact in sha256 class print size; do
             echo "$fact=$(jq -r ".$fact" checked/facts.json)" >>"$GITHUB_OUTPUT"
           done
@@ -136,67 +141,21 @@ jobs:
   tested:
     if: inputs.repository-id != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
     outputs:
-      verdict: ${{ steps.proof.outputs.verdict }}
-      said: ${{ steps.proof.outputs.said }}
+      verdict: ${{ steps.ran.outputs.verdict }}
+      said: ${{ steps.ran.outputs.said }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: proof
+      - id: ran
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ inputs.repository }}
           REPOSITORY_ID: ${{ inputs.repository-id }}
           COMMIT: ${{ inputs.commit }}
-        run: node scripts/tested.mjs
-
-  repeated:
-    needs: rules
-    if: ${{ !contains(fromJSON('["minimal", "medium"]'), needs.rules.outputs.class) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/tisty
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.commit }}
-          path: plugin
-          persist-credentials: false
-      - env:
-          SOURCE: plugin/${{ inputs.path }}
-        run: scripts/repeat.sh tisty "$SOURCE" work
-
-  browser:
-    needs: rules
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/tisty
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright-core install --with-deps chromium
-        working-directory: tisty/templates/plugin
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: checked
-          path: checked
-      - env:
-          SHA256: ${{ needs.rules.outputs.sha256 }}
-        run: |
-          echo "$SHA256  checked/package.zip" | sha256sum --check
-          unzip -q checked/package.zip -d opened
-          node scripts/browser.mjs tisty opened checked/told.json
+        run: node scripts/ran.mjs
 
   antivirus:
     needs: rules
@@ -232,20 +191,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           repository: ${{ inputs.repository }}
           ref: ${{ inputs.commit }}
           path: plugin
           persist-credentials: false
-      - run: touch nothing-ignored.toml
-      - uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
-        with:
-          scan-args: |-
-            --config=nothing-ignored.toml
-            --lockfile=plugin/${{ inputs.path }}/package-lock.json
+      - env:
+          SOURCE: plugin/${{ inputs.path }}
+        run: scripts/vulnerabilities.sh "$SOURCE/package-lock.json"
 
   code:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,9 +223,11 @@ jobs:
           build-mode: none
           source-root: plugin/${{ inputs.path }}
           queries: security-extended
+          trap-caching: false
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           upload: never
+          upload-database: false
           output: alerts
       - run: node scripts/alerts.mjs alerts
 
@@ -287,7 +250,7 @@ jobs:
 
   report:
     if: ${{ !cancelled() }}
-    needs: [build, rules, tested, repeated, browser, antivirus, vulnerabilities, code, scorecard]
+    needs: [build, rules, tested, antivirus, vulnerabilities, code, scorecard]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

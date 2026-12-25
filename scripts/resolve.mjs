@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { placed } from "./officials.mjs";
 import { asked, estranged, isWithdrawn, tagOf, wanted, withdrawals } from "./wanted.mjs";
 
 const { ID: id, VERSION: version, COMMIT: commit } = process.env;
@@ -14,7 +15,8 @@ if (one.version !== version || one.commit !== commit) {
   stop(`Tisty now names ${one.version} at ${one.commit}: run that one`);
 }
 if (isWithdrawn(one, withdrawals())) stop(`${id} ${version} was withdrawn`);
-const why = estranged(one);
+const { official, environment, why: foreign } = placed(one);
+const why = foreign || estranged(one);
 if (why) stop(why);
 const out = asked("git/matching-refs/tags/" + tagOf(one), ".[].ref").includes(`refs/tags/${tagOf(one)}`);
 const again = process.env.AGAIN === "true";
@@ -22,5 +24,8 @@ if (again && !out) stop(`${id} ${version} was never published, so there is nothi
 if (out && !again) {
   stop(`${id} ${version} was published already: a change needs a new version`);
 }
-for (const field of ["account", "repository", "repositoryId", "path"]) appendFileSync(process.env.GITHUB_OUTPUT, `${field}=${one[field]}\n`);
+const { account, repository, repositoryId, accountId, path } = one;
+for (const [field, said] of Object.entries({ account, repository, repositoryId, accountId, path, official, environment })) {
+  appendFileSync(process.env.GITHUB_OUTPUT, `${field}=${said}\n`);
+}
 console.log(`ok ${id} ${version} from ${one.repository} at ${commit}`);

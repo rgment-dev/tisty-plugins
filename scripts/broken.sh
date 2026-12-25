@@ -34,7 +34,6 @@ stopped() {
 }
 
 building() { "$here/build.sh" "$tisty" "$1/work" "$1/package.tar"; }
-repeating() { "$here/repeat.sh" "$tisty" "$1/source" "$1/again"; }
 
 alone() {
   local doing=$1 at=$work/alone-$1
@@ -55,5 +54,4 @@ stopped licence 'the license "WTFPL" is not one a plugin or what it bundles may 
 stopped heavy 'the .zip is past the package limit' || failed=1
 stopped undeclared 'the package calls docs.list and manifest.json does not ask for docs.read' || failed=1
 alone building || failed=1
-alone repeating || failed=1
 exit "$failed"

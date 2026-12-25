@@ -30,23 +30,25 @@ can propose a change to this one, and neither holds a token of the other.
    sees only the plugin. Installing runs no scripts, and after it there is no
    network. The job holds no secret.
 4. **It is checked** again, in other jobs: Tisty's own rules on structure, manifest,
-   permissions, licenses and the 2 MB limit; the [proof of its tests](#the-proof-of-its-tests),
-   which are run here too for a risky or critical permission; each page opened in
-   Chromium under Tisty's isolation; known vulnerabilities; static analysis of the source; and
-   the engines of VirusTotal. A community plugin that no antivirus read is not
+   permissions, licenses and the 2 MB limit; the
+   [checks of its own repository](#the-checks-of-its-repository); known vulnerabilities;
+   static analysis of the source; and the engines of VirusTotal. A community plugin that no antivirus read is not
    published. The OpenSSF Scorecard of its repository informs and never stops it.
    A check that did not run is told as not run.
 5. **It is held to its approval.** One that asks for a risky or critical
    permission, or that comes from another repository or another account than
    before, is signed only if a moderator approved the last commit of the pull request that was merged.
-   `moderators.json` names them. That pull request is the only approval there is.
+   `moderators.json` names them. That pull request is the only approval there is,
+   but for [Tisty's own plugins](#tistys-own-plugins).
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
    merged, and judges it once more as Tisty does when it installs one. The seal
    is an SLH-DSA signature, and Tisty takes no other kind.
 7. **It is published** as a release of its own, with the package as it was
    checked and its seal beside it, `<package>.zip.seal.json`. The signed index,
-   `directory.json`, is made again from all of them, with the list of keys.
+   `directory.json`, is made again from all of them, with the list of keys. Beside it
+   goes `abouts.json`, with what each says of itself at length, whose fingerprint is in
+   the index.
 
 If a check fails, that version is not published. A version is published once:
 any change is a new version, and only its seal is ever made again.
@@ -61,37 +63,41 @@ of that repository, so nobody takes a name that was left free. A plugin that
 moves to another repository always waits for a moderator, and so does one whose
 repository passes to another account.
 
-### The proof of its tests
+### Tisty's own plugins
+
+They have a repository each and come out here like any other, held to the same
+checks. What is theirs alone:
+
+- **Who.** Their ids are those Tisty keeps for itself. One is signed only if GitHub
+  says that its repository is of the account in [`officials.json`](officials.json),
+  and is refused to anyone else.
+- **The approval.** Every version waits for a moderator in the run that signs it,
+  whatever it asks for, since nobody approves a pull request of their own.
+- **The key.** They are sealed with the one of the officials, and never with the
+  community's while the list names both.
+- **Where they are.** In their release and in the index, as any other, from the Tisty
+  in `tisty.commit` that shows them there. Until then the index leaves them out and
+  says so. Each version of Tisty also takes in the one it names, by its SHA-256 and
+  its seal.
+
+### The checks of its repository
 
 Every plugin has unit, integration and e2e tests that run at least 80 % of its
-code, on Windows and macOS. They run in the author's own repository, through a
-workflow of this one, and GitHub signs that it was that workflow, on that commit
-and on its own machines. A green check with no such proof does not count.
+code, on Windows and macOS. They run in the author's own repository, by the
+`check.yml` that Tisty's template brings, and never here. Of the commit in
+`source.json` this repository asks GitHub that:
 
-```yaml
-on:
-  push:
-    tags: ["v*"]
+- it is the one of the tag `v<version>`;
+- `.github/workflows/check.yml` ran on it, by a push to `main` or by hand, and ended
+  well. A run of a pull request tried a merge and not that commit, so it does not count;
+- no other check on it failed, was cancelled or is still running. One that was
+  skipped stops nothing.
 
-permissions: {}
+If something is missing, the version waits, and its result says what. Nothing of a
+release of the author's is taken: the package is built here, from that commit.
 
-jobs:
-  tests:
-    permissions:
-      actions: read
-      attestations: write
-      contents: read
-      id-token: write
-    uses: rgment-dev/tisty-plugins/.github/workflows/tests.yml@<a commit in testers.json>
-```
-
-[`testers.json`](testers.json) names the commits taken, and until which day each
-one that is being replaced still is. Every job of that run has to be on a standard
-machine of GitHub's. The repository has to be public, which is what a plugin needs anyway.
-
-The author's code runs beside the check that measures it, so the proof does not
-stop someone set on faking their own tests. That is why it replaces none of the
-checks made here, and why the riskiest plugins are tested here again.
+An author can change their own workflow, so this is taken on trust. It replaces none
+of the checks made here.
 
 The checks look for known problems and can miss others. They do not mean that
 Tisty endorses a plugin: its author answers for it.
@@ -99,16 +105,16 @@ Tisty endorses a plugin: its author answers for it.
 ### Reading the result of a proposal
 
 It is a file on the branch `results`, named by the plugin, the SHA-256 of its
-`manifest.json` byte by byte, and the commit in its `source.json`:
+`manifest.json` byte by byte, and the three values of its `source.json`:
 
 ```text
-https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>-<commit>.json
+https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>-<commit>-<repositoryId>-<accountId>.json
 ```
 
 | Field | What it says |
 | :-- | :-- |
 | `v` | 1 |
-| `id`, `version`, `manifest`, `commit` | What was judged |
+| `id`, `version`, `manifest`, `commit`, `repositoryId`, `accountId` | What was judged |
 | `tisty` | The commit of Tisty whose rules judged it |
 | `verdict` | `passed`, `failed`, or `unfinished` when a check that can stop it did not answer |
 | `class` | Its riskiest permission: `minimal`, `medium`, `risky` or `critical`. `null` if the rules did not pass |
@@ -122,6 +128,18 @@ has to be, byte by byte, the one of the author's repository at that commit. One
 that is `unfinished`, or that failed at its `source`, is tried again up to three
 times a day, and every open proposal is judged again when this repository takes
 newer rules from Tisty.
+
+### Reading who signed a version
+
+Each time a version is signed, its release and the branch `results`, in
+`_signed/<id>/`, get a file of their own that is never written again. It says:
+
+- what was signed: its commit, its repository and account by their numbers, the
+  package's SHA-256 and fingerprint, its riskiest permission and the key;
+- by which rules: the commit of Tisty and of this repository, and each check, with the
+  run of its own repository that was taken;
+- by whom: the pull request, who proposed it, and who approved it and where, all by the
+  number of their account, and the run that signed it.
 
 ## When a plugin is withdrawn
 
@@ -151,8 +169,9 @@ computer that already has it.
   code, from the commit in `tisty.commit`, so the app and this repository
   cannot disagree on a format.
 - `scripts/`: each step a workflow takes, so it also runs outside of one.
-- `testers.json`: the commits of `tests` whose proof is taken.
-- `.github/workflows/`: `tests` is the one a plugin's repository calls, `proposals` finds what is proposed and `proposal` checks
+- `officials.json`: whose account Tisty's own plugins are of, and the environment they
+  are signed in.
+- `.github/workflows/`: `proposals` finds what is proposed and `proposal` checks
   one, `watch` finds what was merged, `plugin` publishes one version, `check` is
   what both are held to, `index` signs the index and withdraws, and `trial` runs
   the whole road on Tisty's template with a key that is thrown away, and on
