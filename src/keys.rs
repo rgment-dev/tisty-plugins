@@ -59,10 +59,10 @@ impl Held {
             .map_err(|why| format!("the list of keys names none to sign with: {why:?}"))
     }
 
-    pub fn officials(&self) -> Result<&Key, String> {
+    pub fn of(&self, id: &str) -> Result<&Key, String> {
         self.keys
-            .for_officials(self.now)
-            .map_err(|why| format!("the list of keys names none for Tisty's own plugins: {why:?}"))
+            .for_id(id, self.now)
+            .map_err(|why| format!("the list of keys names none to seal {id} with: {why:?}"))
     }
 
     pub fn runs_out(&self) -> Option<String> {

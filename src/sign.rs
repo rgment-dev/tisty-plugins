@@ -12,6 +12,7 @@ use crate::package::{admitted, facts};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Approved {
     ByModerator,
+    Before,
     ByOwner,
 }
 
@@ -45,7 +46,12 @@ pub fn sealed(
             format!("{} is not an id of Tisty's own", facts.id)
         });
     }
-    if facts.class >= Class::Risky && checked.approved.is_none() {
+    let alone = match checked.approved {
+        None => Class::Medium,
+        Some(Approved::Before) => Class::Risky,
+        Some(_) => Class::Critical,
+    };
+    if facts.class > alone {
         return Err(format!(
             "{} asks for a {} permission, and nobody approved it",
             facts.id,
@@ -59,14 +65,10 @@ pub fn sealed(
     }
     let said = manifest::read(package.manifest()).map_err(|e| e.to_string())?;
     let level = match checked.approved {
-        Some(_) => Level::Reviewed,
-        None => Level::Listed,
+        Some(Approved::ByModerator | Approved::ByOwner) => Level::Reviewed,
+        Some(Approved::Before) | None => Level::Listed,
     };
-    let key = if official {
-        held.officials()?
-    } else {
-        held.community()?
-    };
+    let key = held.of(&facts.id)?;
     let body = to_sign(key, level, &said, &package).ok_or("the seal could not be written")?;
     let seal = serde_json::to_vec(&signer.sealed(body)?).map_err(|e| e.to_string())?;
     admitted(bytes, &seal, held.trust())?;

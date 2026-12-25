@@ -408,13 +408,52 @@ fn a_risky_or_critical_permission_waits_for_a_moderator_and_then_is_reviewed() {
     }
 }
 
+#[test]
+fn an_approval_given_before_seals_what_is_risky_as_listed() {
+    let held = held(&MADE.first);
+    let asking = case("kanban-board", "1.1.0", NETWORK);
+
+    let before = asking.approved(Approved::Before);
+    let seal = sealed(&asking.bytes, &before, &held, &signer("community")).unwrap();
+
+    let admission = admitted(&asking.bytes, &seal, held.trust()).unwrap();
+    assert_eq!(admission.provenance(), Provenance::Listed);
+}
+
+#[test]
+fn an_approval_given_before_never_seals_what_is_critical() {
+    let held = held(&MADE.first);
+    let asking = case("kanban-board", "1.1.0", PROCESSES);
+
+    let before = asking.approved(Approved::Before);
+    let why = sealed(&asking.bytes, &before, &held, &signer("community")).unwrap_err();
+
+    assert!(
+        why.contains("critical permission, and nobody approved it"),
+        "{why}"
+    );
+}
+
+#[test]
+fn an_approval_given_before_seals_no_id_of_tistys_own() {
+    let held = held(&MADE.first);
+    for id in own_ids() {
+        let own = case(id, "9.0.0", "");
+
+        let before = own.approved(Approved::Before);
+        let why = sealed(&own.bytes, &before, &held, &signer("community")).unwrap_err();
+
+        assert!(why.contains("its owner did not approve it"), "{id}: {why}");
+    }
+}
+
 fn own_ids() -> impl Iterator<Item = &'static str> {
     RESERVED_IDS.iter().copied().chain(["tisty-board"])
 }
 
 #[test]
 fn an_id_of_tistys_own_is_sealed_only_with_its_owners_approval() {
-    let held = held(&MADE.first);
+    let held = held(&MADE.own);
     for id in own_ids() {
         let own = case(id, "9.0.0", "");
         for checked in [own.checked(), own.approved(Approved::ByModerator)] {
@@ -423,7 +462,7 @@ fn an_id_of_tistys_own_is_sealed_only_with_its_owners_approval() {
         }
 
         let approved = own.approved(Approved::ByOwner);
-        let seal = sealed(&own.bytes, &approved, &held, &signer("community")).unwrap();
+        let seal = sealed(&own.bytes, &approved, &held, &signer("officials")).unwrap();
 
         let admission = admitted(&own.bytes, &seal, held.trust()).unwrap();
         assert_eq!(admission.provenance(), Provenance::ReviewedToChangeTisty);
@@ -442,13 +481,13 @@ fn the_owners_approval_seals_no_plugin_of_another() {
 }
 
 #[test]
-fn with_a_key_of_the_officials_the_community_one_seals_none_of_tistys_own() {
+fn neither_key_seals_what_is_of_the_other() {
     let (without, with) = (held(&MADE.first), held(&MADE.own));
     let own = case("brainsty", "1.0.0", PROCESSES);
     let approved = own.approved(Approved::ByOwner);
-    let stolen = sealed(&own.bytes, &approved, &without, &signer("community")).unwrap();
 
-    assert!(admitted(&own.bytes, &stolen, with.trust()).is_err());
+    let none = sealed(&own.bytes, &approved, &without, &signer("community")).unwrap_err();
+    assert!(none.contains("names none to seal brainsty"), "{none}");
     assert!(sealed(&own.bytes, &approved, &with, &signer("community")).is_err());
     let seal = sealed(&own.bytes, &approved, &with, &signer("officials")).unwrap();
     assert!(admitted(&own.bytes, &seal, with.trust()).is_ok());
@@ -460,7 +499,7 @@ fn with_a_key_of_the_officials_the_community_one_seals_none_of_tistys_own() {
 }
 
 #[test]
-fn a_plugin_of_tistys_own_that_this_tisty_does_not_show_is_told_and_stops_no_other() {
+fn tistys_own_are_offered_beside_the_others() {
     let held = held(&MADE.own);
     let own = case("brainsty", "1.0.0", "");
     let approved = own.approved(Approved::ByOwner);
@@ -487,7 +526,7 @@ fn a_plugin_of_tistys_own_that_this_tisty_does_not_show_is_told_and_stops_no_oth
         .into_iter()
         .map(|one| one.id)
         .collect();
-    assert_eq!(ids, ["kanban-board"]);
+    assert_eq!(ids, ["brainsty", "kanban-board"]);
     assert_eq!(
         crate::index(&published, &held, "community", Some(&index)),
         None
@@ -522,7 +561,8 @@ fn with_no_key_of_the_officials_none_of_tistys_own_is_offered() {
     let held = held(&MADE.first);
     let own = case("brainsty", "1.0.0", "");
     let approved = own.approved(Approved::ByOwner);
-    let seal = sealed(&own.bytes, &approved, &held, &signer("community")).unwrap();
+    let with = crate::held(&MADE.own);
+    let seal = sealed(&own.bytes, &approved, &with, &signer("officials")).unwrap();
     let published = [Published {
         name: "own.zip".to_owned(),
         zip: own.bytes,
@@ -557,7 +597,7 @@ fn the_key_of_the_officials_is_put_changed_and_taken_back() {
 
     let put = said(Some("officials"), &[]).unwrap();
     let first = put.officials.clone().unwrap();
-    assert_eq!(held(&into).officials().unwrap(), &first);
+    assert_eq!(held(&into).of("brainsty").unwrap(), &first);
     assert_ne!(put.community, put.officials);
     let again = said(Some("officials"), &[]).unwrap_err();
     assert!(again.contains("make another"), "{again}");
@@ -571,7 +611,8 @@ fn the_key_of_the_officials_is_put_changed_and_taken_back() {
     assert_eq!(taken.revoked, [changed.officials.unwrap()]);
     assert_eq!(taken.officials, None);
     assert_eq!(taken.community, put.community);
-    assert_eq!(held(&into).officials().unwrap(), &put.community.unwrap());
+    assert!(held(&into).of("brainsty").is_err());
+    assert_eq!(held(&into).of("kanban").unwrap(), &put.community.unwrap());
 }
 
 #[test]
@@ -594,49 +635,112 @@ fn a_later_day_asks_for_a_new_key_of_the_officials_too() {
     assert!(later.until > same.until);
 }
 
-#[test]
-fn the_command_takes_the_owners_approval_for_tistys_own_and_no_two_at_once() {
-    let into = copied(&MADE.first);
-    let now = jiff::Timestamp::now();
-    let month = jiff::Timestamp::from_second(now.as_second() + 30 * 24 * 60 * 60).unwrap();
-    let day = jiff::tz::TimeZone::UTC.to_datetime(month).date();
-    let change = Change {
-        community: Some(("next", day)),
-        now: u64::try_from(now.as_second()).unwrap(),
-        ..nothing()
-    };
-    next(MADE.secrets.path(), into.path(), &change).unwrap();
-    let own = case("brainsty", "1.0.0", "");
-    let folder = tempfile::tempdir().unwrap();
-    let at = |name: &str| folder.path().join(name);
-    std::fs::write(at("package.zip"), &own.bytes).unwrap();
-    std::fs::write(at("manifest.json"), &own.manifest).unwrap();
-    let seal = |flags: &[&str]| {
+struct Command {
+    keys: TempDir,
+    signer: &'static str,
+    folder: TempDir,
+    sha256: String,
+}
+
+impl Command {
+    fn over(case: &Case) -> Self {
+        let into = copied(&MADE.first);
+        let now = jiff::Timestamp::now();
+        let month = jiff::Timestamp::from_second(now.as_second() + 30 * 24 * 60 * 60).unwrap();
+        let day = jiff::tz::TimeZone::UTC.to_datetime(month).date();
+        let change = Change {
+            community: Some(("next", day)),
+            officials: Some("officials"),
+            now: u64::try_from(now.as_second()).unwrap(),
+            ..nothing()
+        };
+        next(MADE.secrets.path(), into.path(), &change).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("package.zip"), &case.bytes).unwrap();
+        std::fs::write(folder.path().join("manifest.json"), &case.manifest).unwrap();
+        Self {
+            keys: into,
+            signer: "next",
+            folder,
+            sha256: case.sha256.clone(),
+        }
+    }
+
+    fn sealed(&self) -> std::path::PathBuf {
+        self.folder.path().join("seal.json")
+    }
+
+    fn seal(&self, flags: &[&str]) -> std::process::Output {
+        let at = |name: &str| self.folder.path().join(name);
         std::process::Command::new(env!("CARGO_BIN_EXE_tisty-directory"))
             .arg("seal")
-            .args([at("package.zip"), at("seal.json")])
+            .args([at("package.zip"), self.sealed()])
             .arg("--keys")
-            .arg(into.path())
-            .args(["--sha256", &own.sha256])
+            .arg(self.keys.path())
+            .args(["--sha256", &self.sha256])
             .arg("--manifest")
             .arg(at("manifest.json"))
             .args(flags)
             .env(
                 "TISTY_SIGNING_KEY",
-                std::fs::read_to_string(MADE.secrets.path().join("next.secret")).unwrap(),
+                std::fs::read_to_string(
+                    MADE.secrets.path().join(format!("{}.secret", self.signer)),
+                )
+                .unwrap(),
             )
             .env("TISTY_SIGNING_PASSWORD", "")
             .output()
             .unwrap()
-            .status
-            .success()
+    }
+}
+
+#[test]
+fn the_command_takes_the_owners_approval_for_tistys_own_and_no_two_at_once() {
+    let command = Command {
+        signer: "officials",
+        ..Command::over(&case("brainsty", "1.0.0", ""))
     };
 
-    for flags in [&[][..], &["--approved"], &["--approved", "--official"]] {
-        assert!(!seal(flags), "{flags:?}");
-        assert!(!at("seal.json").exists(), "{flags:?}");
+    for flags in [
+        &[][..],
+        &["--approved"],
+        &["--approved-before"],
+        &["--approved", "--official"],
+    ] {
+        assert!(!command.seal(flags).status.success(), "{flags:?}");
+        assert!(!command.sealed().exists(), "{flags:?}");
     }
-    assert!(seal(&["--official"]));
+    assert!(command.seal(&["--official"]).status.success());
+}
+
+#[test]
+fn the_command_refuses_any_two_approvals_at_once() {
+    let command = Command::over(&case("kanban-board", "1.1.0", NETWORK));
+
+    for flags in [
+        &["--approved", "--approved-before"][..],
+        &["--approved-before", "--official"],
+        &["--approved", "--official"],
+        &["--approved", "--approved-before", "--official"],
+    ] {
+        let said = command.seal(flags);
+        let why = String::from_utf8_lossy(&said.stderr);
+        assert!(!said.status.success(), "{flags:?}");
+        assert!(
+            why.contains("tisty-directory seal <package.zip>"),
+            "{flags:?}: {why}"
+        );
+        assert!(!command.sealed().exists(), "{flags:?}");
+    }
+    for flag in ["--approved-before", "--approved"] {
+        let said = command.seal(&[flag]);
+        assert!(
+            said.status.success(),
+            "{flag}: {}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+        std::fs::remove_file(command.sealed()).unwrap();
+    }
 }
 
 #[test]
