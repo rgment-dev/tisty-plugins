@@ -79,6 +79,7 @@ function held(asks) {
   const one = { ...proposed({ account, id }, head), proposal: Number(number) };
   const last = told(one);
   if (!pull && settled(last, one)) return "it has its answer";
+  if (!pull && last?.unread) return "its answers could not be read, and a moderator has to ask for it by its number";
   const stop = stopOf(one, author);
   const isFirst = !merged.some((one) => one.account === account && one.id === id) || owner(one, "main") !== "same";
   const isTheirs = () => one.accountId === Number(author) || lastBy(one, "main") === Number(author);

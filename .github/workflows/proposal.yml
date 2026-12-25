@@ -103,6 +103,7 @@ jobs:
       verdict: ${{ steps.read.outputs.verdict }}
       said: ${{ steps.read.outputs.said }}
       moderator: ${{ steps.read.outputs.moderator }}
+      unread: ${{ steps.told.outcome == 'success' && steps.read.outputs.verdict == 'unfinished' && steps.read.outputs.moderator == 'true' }}
       print: ${{ steps.kept.outputs.print }}
       pull: ${{ steps.pull.outputs.pull }}
       orders: ${{ steps.pinned.outputs.commit }}
@@ -170,7 +171,8 @@ jobs:
           path: cases
           ssh-key: ${{ secrets.REVIEW_WRITE_KEY }}
           persist-credentials: true # zizmor: ignore[artipacked]
-      - if: ${{ !cancelled() && steps.kept.outcome == 'success' }}
+      - id: told
+        if: ${{ !cancelled() && steps.kept.outcome == 'success' }}
         env:
           ID: ${{ inputs.id }}
           VERSION: ${{ needs.resolve.outputs.version }}
@@ -222,6 +224,7 @@ jobs:
           RISKS_MODERATOR: ${{ needs.risks.outputs.moderator }}
           RISKS_PRINT: ${{ needs.risks.outputs.print }}
           RISKS_ORDERS: ${{ needs.risks.outputs.orders }}
+          RISKS_UNREAD: ${{ needs.risks.outputs.unread }}
           PULL: ${{ inputs.pull }}
           PULL_PRINT: ${{ needs.risks.outputs.pull }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
