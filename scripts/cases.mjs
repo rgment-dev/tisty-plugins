@@ -20,7 +20,8 @@ const written = (path, what) => {
 export function added(kept, one) {
   const { id, version, ...tried } = one;
   const all = kept ?? { v: 1, id, version, tries: [] };
-  const isThere = all.tries.some((other) => other.head === tried.head && (other.print ?? null) === (tried.print ?? null));
+  const mark = ({ head, print = null, unread, run }) => JSON.stringify([head, print, unread ? run : null]);
+  const isThere = all.tries.some((other) => mark(other) === mark(tried));
   return isThere ? all : { ...all, tries: [...all.tries, tried] };
 }
 
@@ -42,8 +43,9 @@ export function answered(review, answers, one) {
   const [answer, failed] = [`${print}.json`, `${print}.failed.json`].map((name) => join(answers, name));
   if (existsSync(failed)) written(join(review, "failed", `${print}-${run}.json`), readFileSync(failed, "utf8"));
   if (!existsSync(answer)) {
-    if (moderator) throw new Error("a person has to look, and there is no answer to show");
-    return;
+    if (!moderator) return;
+    if (!existsSync(failed)) throw new Error("a person has to look, and there is no answer to show");
+    return noted(review, { ...rest, run, print, unread: true });
   }
   const text = readFileSync(answer, "utf8");
   const kept = join(review, "answers", `${print}.json`);

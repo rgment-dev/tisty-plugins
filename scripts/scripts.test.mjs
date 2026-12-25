@@ -1213,6 +1213,21 @@ test("after a stop, a new commit waits for a label of that very commit, from the
   }
 });
 
+test("what could not be read is not tried again on its own, and a moderator asks for it by its number", onUnix, () => {
+  const manifest = createHash("sha256").update(MANIFEST.replace('"kanban"', '"plugin-1"')).digest("hex");
+  const at = `GET repos/o/r/contents/${resultAt({ id: "plugin-1", manifest, commit: COMMIT, repositoryId: 7, accountId: 55 })}?ref=results`;
+  const unread = (more = {}) => ({ [at]: JSON.stringify({ verdict: "unfinished", tisty: rules(), checks: [], unread: true, ...more }) });
+  const held = { ...offering([1, 55]), ...unread(), ...stopped({ head: HEAD, told: HEAD }), [comments(1)]: [ofNow] };
+  for (const [name, more] of [["same", {}], ["other-rules", unread({ tisty: COMMIT })], ["other-pull", stopped({ head: EARLIER, told: EARLIER })], ["no-stop", { [stoppedAt(1)]: undefined }]]) {
+    const queued = round(`unread-${name}`, { ...held, ...more });
+    assert.deepEqual([queued.started, queued.waiting], [[], null], name);
+    assert.match(queued.said, /1 plugin-1: its answers could not be read, and a moderator has to ask for it by its number/, name);
+  }
+  assert.equal(forced("unread-asked", "1", held).started, 1);
+  assert.equal(forced("unread-unlabelled", "1", { ...held, [events(1)]: [] }).started, 0);
+  assert.deepEqual(round("unread-unanswered", { ...held, ...unread({ unread: false }) }).started, [1]);
+});
+
 test("a first version that was not stopped needs no other label for a new commit", onUnix, () => {
   assert.deepEqual(both("unstopped", { [comments(1)]: [ofOld] }).started, [1]);
 });
@@ -1392,6 +1407,25 @@ test("the result names what it judged, and a check that never told is not a pass
   });
   assert.deepEqual(first.log.map(([method]) => method), ["POST", "POST", "POST", "PUT"]);
   assert.deepEqual(first.log[1][2].parents, []);
+});
+
+test("a result whose answers could not be read is unfinished, and its stop is written before it", onUnix, () => {
+  const put = `repos/o/r/contents/${resultAt(PROPOSED)}`;
+  const stop = "repos/o/r/contents/_stopped/kanban-7.json";
+  const env = { ID: "kanban", VERSION: "1.1.0", COMMIT, MANIFEST: PROPOSED.manifest, REPOSITORY_ID: "7", ACCOUNT_ID: "55", OWNER: "same", VERDICT: "", SAID: "", RUN: "https://run", ACCOUNT: "ana", HEAD, AUTHOR: "55", PULL: "7", ...came({ RISKS: "", RISKS_MODERATOR: "true" }) };
+  const written = (name, RISKS_UNREAD) => {
+    const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", [`PUT ${stop}`]: "{}", [contents("manifest", HEAD)]: MANIFEST });
+    const from = join(at, "report.json");
+    writeFileSync(from, JSON.stringify({ class: "risky", print: "p", size: "12", checks: checked(needing()) }));
+    const said = run("result.mjs", [from], at, { ...env, RISKS_UNREAD });
+    assert.equal(said.status, 0, said.stderr);
+    return logged(at).map(([, path, body]) => [path, JSON.parse(Buffer.from(body.content, "base64"))]);
+  };
+  const [[first, held], [second, result], ...rest] = written("unread-told", "true");
+  assert.deepEqual([first, second, rest], [stop, put, []]);
+  assert.deepEqual([held.head, held.over], [HEAD, false]);
+  assert.deepEqual([result.verdict, result.risks, result.unread], ["unfinished", null, true]);
+  for (const [name, said] of [["unread-untold", "false"], ["unread-unsaid", ""]]) assert.deepEqual(written(name, said).map(([path]) => path), [put], name);
 });
 
 test("the result says why a moderator has to approve it, and nothing when its rules did not pass", onUnix, () => {
@@ -2245,7 +2279,14 @@ test("the verdict is taken only when the job that asks ended well, its case deli
   const delivery = steps.findIndex((one) => one.includes("scripts/cases.mjs answered cases answers"));
   assert.ok(delivery === steps.length - 1 && delivery > steps.findIndex((one) => one.includes("DEEPSEEK_KEY")));
   assert.doesNotMatch(steps[delivery], /continue-on-error:/);
-  for (const one of steps.slice(-2)) assert.match(one, /^if: \$\{\{ !cancelled\(\) && steps\.kept\.outcome == 'success' \}\}\n/);
+  for (const one of steps.slice(-2)) assert.match(one, /^(?:id: told\n {8})?if: \$\{\{ !cancelled\(\) && steps\.kept\.outcome == 'success' \}\}\n/);
+});
+
+test("what could not be read waits for a moderator only once its case was delivered", () => {
+  const { risks, tell } = jobsOf("proposal.yml");
+  assert.match(stepsOf(risks).at(-1), /^id: told\n[\s\S]*scripts\/cases\.mjs answered cases answers/);
+  assert.match(risks, /^ {6}unread: \$\{\{ steps\.told\.outcome == 'success' && steps\.read\.outputs\.verdict == 'unfinished' && steps\.read\.outputs\.moderator == 'true' \}\}$/m);
+  assert.match(tell, /^ {10}RISKS_UNREAD: \$\{\{ needs\.risks\.outputs\.unread \}\}$/m);
 });
 
 test("the key that writes is only in the two checkouts meant for it, each under the environment of the review", () => {

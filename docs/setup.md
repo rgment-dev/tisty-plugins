@@ -216,6 +216,8 @@ that proposes a plugin is checked in its turn, and its result goes to the branch
   repository or account needs it too.
 - **Let a new commit of a stopped one be checked:** put the label again. It is of the last
   commit it has then, and a later one waits for another.
+- **Let one whose answers could not be read be checked:** read its private case and its
+  code, and then check it by its number, as below. The queue does not try it again.
 - **Check one now:** *Actions › Watch proposals › Run workflow*, with the number of the
   pull request. It needs its label all the same, and it runs beside the queue.
 

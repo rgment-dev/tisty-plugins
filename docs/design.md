@@ -162,6 +162,9 @@ Each step of a workflow is a script, so it also runs outside of one.
 - The answer and its case go in one commit, so neither is kept without the other. If they
   can't be delivered, the job fails and the version was not read. Why it did not answer is
   delivered too, though the job fails then.
+- A version whose answers could not be read waits for a moderator, as a stopped one does,
+  and the queue does not try it again on its own. It does when nothing answered. It waits
+  only once its case was delivered, or nobody would know of it.
 - How long that job took is public, and may tell how much was asked.
 - Once a plugin is stopped, a new commit of its author waits for the label again, and the
   label has to be of that very commit. It is held by plugin and repository, and until that

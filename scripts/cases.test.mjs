@@ -117,8 +117,21 @@ test("an answer that failed goes to failed/, and never to answers/", () => {
   assert.equal(kept(it, `failed/${PRINT}-900.json`).why, `${MARK} it did not end`);
 });
 
+test("answers that could not be read have a case, told again in each run, and hide no risk found later", () => {
+  const it = world({ [`${PRINT}.failed.json`]: { v: 1, why: `${MARK} it could not be read` } });
+  ok(answered(it));
+  assert.deepEqual(last(it).slice(2).sort(), [CASE, `failed/${PRINT}-900.json`].sort());
+  const [tried] = kept(it, CASE).tries;
+  assert.deepEqual([tried.head, tried.print, tried.run, tried.unread, tried.risks], [HEAD, PRINT, "900", true, undefined]);
+  ok(answered(it, { RUN: "901" }));
+  write(it.answers, { [`${PRINT}.json`]: answer() });
+  ok(answered(it, { RUN: "902" }));
+  assert.deepEqual(kept(it, CASE).tries.map((one) => [one.run, one.unread ?? false]), [["900", true], ["901", true], ["902", false]]);
+  assert.equal(added(added(null, { ...tried, id: "kanban", version: "1.1.0" }), { ...tried, id: "kanban", version: "1.1.0" }).tries.length, 1);
+});
+
 test("a moderator asked for with no answer to show fails, and nothing is delivered", () => {
-  for (const [why, answers] of [["nothing", {}], ["only a failed one", { [`${PRINT}.failed.json`]: { why: MARK } }], ["of another print", { [`${ANOTHER}.json`]: answer(ANOTHER) }]]) {
+  for (const [why, answers] of [["nothing", {}], ["of another print", { [`${ANOTHER}.json`]: answer(ANOTHER) }]]) {
     const it = world(answers);
     refused(answered(it), why);
     assert.equal(commits(it), 1, why);

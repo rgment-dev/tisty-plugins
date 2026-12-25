@@ -7,7 +7,7 @@ import { together } from "./report.mjs";
 import { stopping } from "./stops.mjs";
 import { isWithdrawn, withdrawals } from "./wanted.mjs";
 
-const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, REPOSITORY_ID, ACCOUNT_ID, ACCOUNT: account, HEAD, AUTHOR, BEFORE, BEFORE_VERSION, BEFORE_COMMIT, PULL: pull, PULL_PRINT } = process.env;
+const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, REPOSITORY_ID, ACCOUNT_ID, ACCOUNT: account, HEAD, AUTHOR, BEFORE, BEFORE_VERSION, BEFORE_COMMIT, PULL: pull, PULL_PRINT, RISKS_UNREAD } = process.env;
 
 const source = { name: "source", verdict: VERDICT || "passed", said: SAID || "", what: "The version is new, and its tag in the author's repository names the commit" };
 const came = existsSync(process.argv[2]) ? JSON.parse(readFileSync(process.argv[2], "utf8")) : { checks: [] };
@@ -37,6 +37,7 @@ const result = {
   class: came.class || null,
   moderator: came.class ? asking() : null,
   risks,
+  unread: RISKS_UNREAD === "true",
   notices: came.notices ?? null,
   print: came.print || null,
   size: Number(came.size) || null,

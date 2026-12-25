@@ -63,6 +63,13 @@ test("a reading that asks for a moderator writes the stop, with no word of why",
   written(stopping(result(true), stop({ over: true })), expected, "chore(results): kanban 1.1.0 was stopped", "old");
 });
 
+test("answers that could not be read write a stop too, so a new commit waits", onUnix, () => {
+  const expected = { id: "kanban", version: "1.1.0", repositoryId: 7, head: HEAD, pull: 4, told: HEAD, over: false };
+  const unread = { ...result(null, "unfinished"), unread: true };
+  written(stopping(unread), expected, "chore(results): kanban 1.1.0 waits for a moderator", undefined);
+  written(stopping(unread, stop()), expected, "chore(results): kanban 1.1.0 waits for a moderator", "old");
+});
+
 test("a later clean pass marks the stop as over", onUnix, () => {
   written(stopping(result(false), stop()), stop({ over: true }), "chore(results): kanban 1.0.0 is stopped no more", "old");
   nothing(stopping(result(false)), "no stop");

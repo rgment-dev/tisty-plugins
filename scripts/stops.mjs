@@ -12,8 +12,8 @@ export function stopOf(one, published = []) {
   return stop && !stop.over && !isOut ? stop : null;
 }
 
-export function stopping({ id, version, repositoryId, risks, verdict }, { head, pull }) {
-  if (risks?.moderator) return write({ id, version, repositoryId, head, pull, told: head, over: false }, "was stopped");
+export function stopping({ id, version, repositoryId, risks, verdict, unread }, { head, pull }) {
+  if (risks?.moderator || unread) return write({ id, version, repositoryId, head, pull, told: head, over: false }, unread ? "waits for a moderator" : "was stopped");
   const stop = verdict === "passed" ? stopOf({ id, repositoryId }) : null;
   if (stop) write({ ...stop, over: true }, "is stopped no more");
 }
