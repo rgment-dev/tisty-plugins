@@ -45,16 +45,16 @@ held.
 
 ## 2. The environments
 
-*Settings › Environments › New environment*, two of them. Make both before any key:
+*Settings › Environments › New environment*, three of them. Make both before any key:
 GitHub makes one with no protection for a job that names one that is not there.
 
-| | `signing` | `community` |
-| :-- | :-- | :-- |
-| What signs in it | Tisty's own plugins | The index and the plugins of others |
-| *Required reviewers* | You | None: it goes out by itself |
-| *Prevent self-review* | Off, or you could not approve what you publish | |
-| *Allow administrators to bypass configured protection rules* | Off | Off |
-| *Deployment branches and tags* | *Selected branches and tags*, `main` | The same |
+| | `signing` | `community` | `review` |
+| :-- | :-- | :-- | :-- |
+| What it is for | Signing Tisty's own plugins | Signing the index and the plugins of others | Having DeepSeek read a proposal |
+| *Required reviewers* | You | None: it goes out by itself | None |
+| *Prevent self-review* | Off, or you could not approve what you publish | | |
+| *Allow administrators to bypass configured protection rules* | Off | Off | Off |
+| *Deployment branches and tags* | *Selected branches and tags*, `main` | The same | The same |
 
 A job reaches the secrets of the one environment it names, so what runs in
 `community` never sees what is in `signing`.
@@ -76,10 +76,8 @@ Every key here is an SLH-DSA one of minisign, and Tisty takes no other kind:
 | `community` | The index and each community plugin | The `community` environment | [Change it](#the-keys-run-out) | [Take it back](#a-key-that-leaked) |
 | `officials` | Tisty's own plugins | The `signing` environment | The same | The same |
 
-**You choose whether there is an `officials`.** With one, a stolen `community` seals
-no plugin of Tisty's own. Without it, leave its name out of the commands below and
-`community` seals them too. Which one it is, the list of keys says and no code does,
-so you can [add it later](#a-key-for-the-officials-later).
+Neither of the last two answers for the other: a stolen `community` seals no plugin of
+Tisty's own, and with no `officials` in the list nobody seals them.
 
 You need [minisign](https://jedisct1.github.io/minisign/) 2, and Rust. On your
 own computer, from a clone of this repository and in a folder outside any
@@ -115,9 +113,24 @@ of the repository, where any job could read them:
 | | `COMMUNITY_PQ_SIGNING_PASSWORD` | Its password |
 | `signing` | `OFFICIALS_PQ_SIGNING_KEY` | The whole of `officials.secret` |
 | | `OFFICIALS_PQ_SIGNING_PASSWORD` | Its password |
+| `review` | `DEEPSEEK_KEY` | The key of a [DeepSeek](https://platform.deepseek.com) account |
+| | `REVIEW_READ_KEY` | The private half of the deploy key that only reads |
+| | `REVIEW_WRITE_KEY` | The private half of the deploy key that writes |
 
-With no `officials`, put the two of `community` in `signing` as well, under the same
-names they have there.
+DeepSeek is paid for as it is used, and gets the source of each proposal, which is
+public. Put in the account no more than you would lose with the key. With no key, no
+proposal passes.
+
+The last two are of `rgment-dev/tisty-plugins-review`, a **private** repository that holds
+what the review looks for and why it stopped a version. In it, *Settings › Deploy keys*:
+
+| Title | *Allow write access* | Its private half |
+| :-- | :-- | :-- |
+| `tisty-plugins reads` | Off | `REVIEW_READ_KEY` |
+| `tisty-plugins writes` | On | `REVIEW_WRITE_KEY` |
+
+`orders.commit` here names the commit of its `main` whose orders are read. Its own
+`README.md` says how to change them. Never make it public, nor copy a cause from it here.
 
 In the password manager each key has the name it has here, an item for each value, and
 its public half beside it, which is the second line of its `.pub`:
@@ -145,8 +158,10 @@ permissions waits for another.
 id Tisty keeps for itself, from a repository of the account in `officials.json`. Each
 version waits in *Actions* for a *Review deployments › signing › Approve* by one of
 `moderators.json`, whatever it asks for. Before you approve, see in the summary of
-that run which version it is and what it asks for. Every other check is the same as
-for anyone, and if someone else proposed it, a moderator approves the pull request too.
+that run which version it is and what it asks for, and if it was stopped, read its private
+case. Every other
+check is the same as for anyone, and if someone else proposed it, a moderator approves
+the pull request too.
 
 If a run fails after your approval, start *Publish a plugin* again instead of running
 its jobs again: only the first attempt of a run is signed.
@@ -180,10 +195,22 @@ nothing to do with it until a check here uses it.
 
 ## 7. Checking proposals
 
+First, see how well DeepSeek reads: in the private repository, *Actions › Rehearse the
+review › Run workflow*. It costs less than 5 dollars.
+
 *Settings › Secrets and variables › Actions › Variables*: a repository variable
 `TISTY_CHECKING` with the value `on`. From then on each pull request of Tisty
-that proposes a plugin is checked, and its result goes to the branch `results`,
-which the first one makes. Nothing is signed or published by it.
+that proposes a plugin is checked in its turn, and its result goes to the branch
+`results`, which the first one makes. Nothing is signed or published by it.
+
+- **Let the first version of one be checked:** put the label `plugin: run` on its pull
+  request, in Tisty. Taking it out takes that back, and if the pull request turns to
+  another plugin, repository or account, it has to be put again. An update from another
+  repository or account needs it too.
+- **Let a new commit of a stopped one be checked:** put the label again. It is of the last
+  commit it has then, and a later one waits for another.
+- **Check one now:** *Actions › Watch proposals › Run workflow*, with the number of the
+  pull request. It needs its label all the same, and it runs beside the queue.
 
 ## 8. Rehearsing a withdrawal
 
@@ -235,31 +262,17 @@ They last a year at most, and to go on is to change them. From 60 days before, e
 run of the index warns of it. Past its day nothing is published nor installed from
 the explorer; what is installed goes on.
 
-1. `new-keys <folder> community-2028`, and with a root's file back in the folder,
-   `list <folder> <keys folder> --community community-2028 --until <day>`. If the
-   list names a key of the officials, make and name a new one too, with
-   `--officials officials-2028`.
+1. `new-keys <folder> community-2028 officials-2028`, and with a root's file back in the folder,
+   `list <folder> <keys folder> --community community-2028 --officials officials-2028
+   --until <day>`, with a new one of the officials too.
 2. Merge the new `list.json` in Tisty, and [hand it out](#handing-a-list-out).
 3. Replace the two secrets of `community`, and those of `signing`, and run *Index*.
 4. *Seal again* each plugin, below. Until then the explorer leaves it out, and no
    build of Tisty takes in one of its own.
 
-### A key for the officials, later
-
-From the moment a list names one, no seal `community` left over a plugin of Tisty's
-own holds any more. So do all of it, with no build of Tisty in between:
-
-1. `new-keys <folder> officials`, and with a root's file back in the folder,
-   `list <folder> <keys folder> --officials officials`.
-2. Merge that `list.json` in Tisty, and put the new key and its password in `signing`,
-   as `OFFICIALS_PQ_SIGNING_KEY` and `OFFICIALS_PQ_SIGNING_PASSWORD`. Take the two of
-   `community` out of it.
-3. *Seal again* each of Tisty's own plugins, below, and approve each one.
-
 ### A key that leaked
 
-1. Turn `TISTY_PUBLISHING` off, and delete the two secrets of its environment, or
-   of both if the same key was in both.
+1. Turn `TISTY_PUBLISHING` off, and delete the two secrets of its environment.
 2. Put a root's file back in a folder, make a new key and sign a list that takes
    the old one back:
    `list <folder> <keys folder> --revoke community --community <new> --until <day>`.

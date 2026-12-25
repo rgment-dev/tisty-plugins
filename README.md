@@ -21,25 +21,41 @@ can propose a change to this one, and neither holds a token of the other.
 
 ## What happens to a version
 
-1. **It is checked before it is merged.** Every ten minutes this repository reads
-   the open pull requests of Tisty that propose a plugin, builds and checks each
-   one as below, and tells the result in public. Tisty reads it there.
+1. **It is checked before it is merged.** The first version of a plugin waits for a
+   moderator to put the label `plugin: run` on its pull request of Tisty; a later one
+   does not. Then it waits its turn: one is checked at a time, from 1:00 to 7:00 of
+   Chile, first those of who had fewer checks that day, and then the oldest. It is built
+   and checked as below, and the result is told in public. Tisty reads it there.
 2. **It is found.** Every hour this repository reads `main` of Tisty and starts
    a run for each version that has none.
 3. **It is built** from the exact commit the manifest names, in a container that
    sees only the plugin. Installing runs no scripts, and after it there is no
    network. The job holds no secret.
 4. **It is checked** again, in other jobs: Tisty's own rules on structure, manifest,
-   permissions, licenses and the 2 MB limit; the
+   permissions, licenses and the 2 MB limit, with its `sdk/` as Tisty published it; the
    [checks of its own repository](#the-checks-of-its-repository); known vulnerabilities;
-   static analysis of the source; and the engines of VirusTotal. A community plugin that no antivirus read is not
-   published. The OpenSSF Scorecard of its repository informs and never stops it.
-   A check that did not run is told as not run.
-5. **It is held to its approval.** One that asks for a risky or critical
-   permission, or that comes from another repository or another account than
-   before, is signed only if a moderator approved the last commit of the pull request that was merged.
-   `moderators.json` names them. That pull request is the only approval there is,
-   but for [Tisty's own plugins](#tistys-own-plugins).
+   its source, by static analysis and by [fixed rules](docs/source.md); and the engines
+   of VirusTotal. A community plugin that no antivirus read is not published. The OpenSSF
+   Scorecard of its repository informs and never stops it. A check that did not run is
+   told as not run.
+
+   Before it is merged, and if all of that passed, DeepSeek also reads its source and
+   what it says of itself, and an update beside the version before. It approves nothing.
+   What it stops, a person looks at, and says no more here than that: telling the cause
+   would teach how to get around it. After a stop, a new commit is checked again once a
+   moderator lets it.
+5. **It is held to its approval**, if it needs one. A moderator has to approve the last
+   commit of the pull request that was merged when:
+   - it is a first version with a risky or critical permission, or a later one with a
+     critical one;
+   - it asks for a permission it did not have, or reaches further with one it had;
+   - it comes from another repository or another account than before;
+   - who proposes it is neither the owner of its repository nor who proposed the last
+     version that went in;
+   - an automatic check stopped it.
+
+   `moderators.json` names them. That pull request is the only approval there is, but
+   for [Tisty's own plugins](#tistys-own-plugins). The rest goes out by itself.
 6. **It is signed** in a job that never runs the plugin. The signer takes only
    the package with the fingerprint that was checked and the manifest that was
    merged, and judges it once more as Tisty does when it installs one. The seal
@@ -65,16 +81,18 @@ repository passes to another account.
 
 ### Tisty's own plugins
 
-They have a repository each and come out here like any other, held to the same
-checks. What is theirs alone:
+They have a repository each and come out here like any other: they wait for the same
+label and the same turn, and are held to the same checks. What is theirs alone:
 
 - **Who.** Their ids are those Tisty keeps for itself. One is signed only if GitHub
   says that its repository is of the account in [`officials.json`](officials.json),
   and is refused to anyone else.
 - **The approval.** Every version waits for a moderator in the run that signs it,
-  whatever it asks for, since nobody approves a pull request of their own.
+  whatever it asks for, since nobody approves a pull request of their own. The summary
+  of that run shows the risks found in it, and what else is good to know, with their
+  file and line. They do not stop its pull request.
 - **The key.** They are sealed with the one of the officials, and never with the
-  community's while the list names both.
+  community's. With none in the list, nobody seals them.
 - **Where they are.** In their release and in the index, as any other, from the Tisty
   in `tisty.commit` that shows them there. Until then the index leaves them out and
   says so. Each version of Tisty also takes in the one it names, by its SHA-256 and
@@ -118,6 +136,11 @@ https://raw.githubusercontent.com/rgment-dev/tisty-plugins/results/<id>/<sha256>
 | `tisty` | The commit of Tisty whose rules judged it |
 | `verdict` | `passed`, `failed`, or `unfinished` when a check that can stop it did not answer |
 | `class` | Its riskiest permission: `minimal`, `medium`, `risky` or `critical`. `null` if the rules did not pass |
+| `before` | The version it was compared with: `version`, `commit`, and `lost`, whether it could not be. `null` in a first version |
+| `pull` | The SHA-256 of what its pull request said when it was read |
+| `moderator` | Why a moderator has to approve it: `permission`, `new-permission`, `owner`, `proposer` or `risk`. Empty if nobody has to, and `null` if the rules did not pass |
+| `risks` | Whether it was stopped, in `moderator`; `said`, in a fixed line; and `print`, `orders` and `case`, which name what is private. `null` if it was not read |
+| `notices` | What the fixed rules found that stops nothing: `count`, and the `first` hundred, each with its `rule`, `file`, `line` and `why`. `null` if they did not read it |
 | `print`, `size` | The package's fingerprint, and its bytes as a `.zip` |
 | `checks` | Each one, with its `name`, `verdict`, `said`, `what` and `url` |
 | `run`, `at` | The run that told it, and when |
@@ -138,7 +161,8 @@ Each time a version is signed, its release and the branch `results`, in
   package's SHA-256 and fingerprint, its riskiest permission and the key;
 - by which rules: the commit of Tisty and of this repository, and each check, with the
   run of its own repository that was taken;
-- by whom: the pull request, who proposed it, and who approved it and where, all by the
+- by whom: the pull request, who proposed it, why it needed a moderator, if it did, the
+  risks found in it, and who approved it and where, all by the
   number of their account, and the run that signed it.
 
 ## When a plugin is withdrawn
