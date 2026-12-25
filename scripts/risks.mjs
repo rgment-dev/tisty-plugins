@@ -14,10 +14,12 @@ const SAID = {
   found: "stopped, a person looks at it",
   none: "nothing found",
   silent: "it was not answered, so it did not run",
+  broken: "its answers could not be read",
   kept: "what was kept of this code cannot be read",
   untold: "it was not told all it needs",
   unread: "it could not be read",
 };
+const CUT_BY_NODE = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
 const isObject = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
 
 export function risksIn(answer, lines, kinds) {
@@ -40,7 +42,7 @@ export function costOf(usage, at) {
 }
 
 const judged = (risks) => ({ verdict: "passed", said: risks.length > 0 ? SAID.found : SAID.none, moderator: risks.length > 0 });
-const notRun = (said) => ({ verdict: "unfinished", said, moderator: false });
+const notRun = (said, moderator = false) => ({ verdict: "unfinished", said, moderator });
 
 function again(text, print) {
   let kept;
@@ -53,10 +55,37 @@ function again(text, print) {
   return isWhole ? judged(kept.risks) : notRun(SAID.kept);
 }
 
-async function ask(always, text, key, { api, wait, now }) {
+function isTold(content) {
+  const said = content.replaceAll(/\\u([0-9a-f]{4})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+  const left = said.replaceAll(/```json\b/g, " ").replaceAll(/"?\brisks\b"?\s*:(?:\s*false\b)?/g, " ").replaceAll(/\bnull\b/g, " ");
+  return /\[\s*[^\]\s]/.test(said) || /[^\s{}[\],:"`]/.test(left);
+}
+
+function parsed({ content, finish, sent }, { text, lines, kinds }) {
+  if (finish !== "stop") return { why: "DeepSeek stopped before the end" };
+  if (!content.trim()) return { why: "DeepSeek answered nothing" };
+  if (sent < Buffer.byteLength(text) * DEEPSEEK.leastTokensPerByte) return { why: "DeepSeek did not read all of it" };
+  try {
+    const keys = [...content.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?/g)].flatMap(([, one, colon]) => (colon ? [JSON.parse(one)] : []));
+    const risks = keys.filter((one) => one === "risks").length === 1 ? risksIn(JSON.parse(content), lines, kinds) : null;
+    return risks ? { risks } : { why: "DeepSeek answered in another shape" };
+  } catch {
+    return { why: "what DeepSeek answered is not JSON" };
+  }
+}
+
+function read(answer, question) {
+  const { risks, why } = parsed(answer, question);
+  if (risks) return { risks };
+  const broken = answer.content;
+  if (isTold(broken)) return { broken, risks: [{ kind: "other", file: null, line: null, why: plain(`${why}, and it tells of something: ${broken}`, LONGEST_WHY) }] };
+  return { why, broken: answer.finish === "insufficient_system_resource" ? undefined : broken, again: true };
+}
+
+async function ask(always, question, key, { api, wait, now, patience }) {
   const body = JSON.stringify({
     model: DEEPSEEK.model,
-    messages: [{ role: "system", content: always }, { role: "user", content: text }],
+    messages: [{ role: "system", content: always }, { role: "user", content: question.text }],
     thinking: { type: "enabled" },
     reasoning_effort: DEEPSEEK.effort,
     response_format: { type: "json_object" },
@@ -64,27 +93,38 @@ async function ask(always, text, key, { api, wait, now }) {
     stream: false,
   });
   const spent = [];
+  const late = { why: "DeepSeek did not end in time", isLate: true, again: true };
   const once = async () => {
+    const inTime = AbortSignal.timeout(patience);
+    let isCut = false;
+    const cut = (error) => {
+      isCut = inTime.aborted || CUT_BY_NODE.has(error?.cause?.code);
+      return null;
+    };
     const answer = await fetch(api, {
       method: "POST",
       redirect: "error",
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body,
-      signal: AbortSignal.timeout(DEEPSEEK.minutes * 60_000),
-    }).catch(() => null);
-    if (!answer) return { why: "DeepSeek did not answer", again: true };
+      signal: inTime,
+    }).catch(cut);
+    if (!answer) return isCut ? late : { why: "DeepSeek did not answer", again: true };
     if (!answer.ok) return { why: `DeepSeek answered ${answer.status}`, again: AGAIN.has(answer.status) };
-    const said = await answer.json().catch(() => null);
-    if (said?.usage) spent.push(costOf(said.usage, now()));
+    const said = await answer.json().catch(cut);
+    if (isCut) return late;
+    const cost = said?.usage ? costOf(said.usage, now()) : null;
+    if (cost) spent.push(cost);
     const choice = Array.isArray(said?.choices) ? said.choices[0] : null;
     if (!choice) return { why: "DeepSeek answered something else", again: true };
-    if (choice.finish_reason !== "stop") return { why: "DeepSeek stopped before the end", again: choice.finish_reason === "insufficient_system_resource" };
-    if (!String(choice.message?.content ?? "").trim()) return { why: "DeepSeek answered nothing", again: true };
-    return { content: choice.message.content, sent: spent.at(-1)?.sent ?? 0 };
+    return read({ content: String(choice.message?.content ?? ""), finish: choice.finish_reason, sent: cost?.sent ?? 0 }, question);
   };
+  const broken = [];
+  let lates = 0;
   for (let left = DEEPSEEK.times; ; left -= 1) {
     const one = await once();
-    if (one.content !== undefined || !one.again || left <= 1) return { ...one, spent };
+    if (one.broken !== undefined) broken.push(one.broken);
+    if (one.isLate) lates += 1;
+    if (one.risks || !one.again || left <= 1) return { ...one, broken, isUnread: broken.length > 0 || lates === DEEPSEEK.times, spent };
     await wait(DEEPSEEK.waitSeconds * 1000);
   }
 }
@@ -92,27 +132,15 @@ async function ask(always, text, key, { api, wait, now }) {
 const NOTHING = { sent: 0, cached: 0, back: 0, dollars: 0 };
 const sum = (all) => all.reduce((one, other) => Object.fromEntries(Object.keys(NOTHING).map((name) => [name, one[name] + other[name]])), NOTHING);
 
-function read(answer, { text, lines, kinds }) {
-  if (answer.why) return answer;
-  if (answer.sent < Buffer.byteLength(text) * DEEPSEEK.leastTokensPerByte) return { why: "DeepSeek did not read all of it" };
-  try {
-    const keys = [...answer.content.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?/g)].flatMap(([, one, colon]) => (colon ? [JSON.parse(one)] : []));
-    const risks = keys.filter((one) => one === "risks").length === 1 ? risksIn(JSON.parse(answer.content), lines, kinds) : null;
-    return risks ? { risks } : { why: "DeepSeek answered in another shape" };
-  } catch {
-    return { why: "what DeepSeek answered is not JSON" };
-  }
-}
-
-export async function reviewed(plugin, orders, { key, kept, api = DEEPSEEK.api, wait = later, now = () => new Date() }) {
+export async function reviewed(plugin, orders, { key, kept, api = DEEPSEEK.api, wait = later, now = () => new Date(), patience = DEEPSEEK.minutes * 60_000 }) {
   const print = printOf(plugin, orders);
   if (kept !== undefined) return again(kept, print);
   const unseen = (why) => ({ kind: "unseen", file: null, line: null, why, what: orders.own.unseen });
-  const asked = [];
+  const [asked, unread] = [[], []];
   let risks = [];
   const record = (more) => {
     const cost = { ...sum(asked), prices: DEEPSEEK.dollarsPerMillion.read };
-    return { v: 1, print, pull: plugin.pull === null ? null : hash(plugin.pull), ...more, asked, model, effort, orders: orders.print, cost, at: now().toISOString() };
+    return { v: 1, print, pull: plugin.pull === null ? null : hash(plugin.pull), ...more, asked, broken: unread, model, effort, orders: orders.print, cost, at: now().toISOString() };
   };
   for (const [what, question] of Object.entries(shown(plugin, orders))) {
     if (question.why) {
@@ -120,10 +148,10 @@ export async function reviewed(plugin, orders, { key, kept, api = DEEPSEEK.api, 
       break;
     }
     if (!key) return notRun("there is no DeepSeek account yet");
-    const { spent, ...answer } = await ask(orders.always, question.text, key, { api, wait, now });
+    const { spent, broken, isUnread, why, risks: found } = await ask(orders.always, question, key, { api, wait, now, patience });
     asked.push({ what, ...sum(spent) });
-    const { why, risks: found } = read(answer, question);
-    if (why) return { ...notRun(SAID.silent), failed: record({ why: `${what}: ${why}` }) };
+    unread.push(...broken.map((said) => ({ what, said })));
+    if (!found) return { ...(isUnread ? notRun(SAID.broken, true) : notRun(SAID.silent)), failed: record({ why: `${what}: ${why}` }) };
     const all = [...(question.missing ? [unseen(question.missing)] : []), ...found, ...question.own].slice(0, DEEPSEEK.mostRisks);
     risks = all.map((one) => ({ ...one, what: question.kinds[one.kind] ?? orders.own[one.kind] ?? orders.own.other }));
     if (risks.length > 0) break;
