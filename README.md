@@ -92,6 +92,17 @@ fill in what it asks. Under **Evidence** it needs images, or a video, of the plu
 [Tisty's guide](https://github.com/rgment-dev/Tisty/blob/main/community-plugins/README.md)
 has the details.
 
+**The first time, a bot asks you to accept the
+[Plugin Creator Terms](https://github.com/rgment-dev/Tisty/blob/main/PLUGIN_TERMS.md).**
+Your code stays yours. Read them, and reply yourself, in a comment, with exactly:
+
+```text
+I have read the Plugin Creator Terms and I hereby sign them
+```
+
+Once for each account is enough for all your plugins, until a new version of the terms.
+Anyone else who wrote a commit of the pull request accepts them too.
+
 ## What happens next
 
 You have nothing to start: the state *Community plugin* of your pull request says where
