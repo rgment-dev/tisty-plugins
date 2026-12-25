@@ -42,8 +42,12 @@ the model, its prices, the limits and how the plugin is shown. It takes `DEEPSEE
 package.
 
 - It never approves. What it finds goes to a person, and so does what cannot be sent whole.
-- No answer, or one in another shape, is `unfinished`, and it did not run. Only what may be
-  passing is asked again, a few times.
+- No answer is `unfinished`, and it did not run. What may be passing, and an answer that
+  cannot be read, are asked again, three times in all.
+- An answer that cannot be read is never taken as one that found nothing. If it tells of
+  something, whatever it is, it goes to a person at once. If not, and no other can be read, it
+  is `unfinished` and a person has to look, since what the author wrote may have caused it. The
+  same goes for one that runs out of time every time. All that it said is kept in `<answers>`.
 - What it prints and gives to the next step is public, so it has only the verdict, whether a
   person has to look and a fixed phrase, the same whatever the cause.
 - The cause, the tokens and the cost are only in `<answers>`, which is private: it is no

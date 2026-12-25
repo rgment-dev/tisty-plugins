@@ -57,11 +57,15 @@ async function server(...answers) {
     let text = "";
     for await (const part of request) text += part;
     heard.push({ headers: request.headers, ...JSON.parse(text) });
-    const { status = 200, headers = {}, body } = (answers[heard.length - 1] ?? answers.at(-1))(text);
+    const { status = 200, headers = {}, body, isLate } = (answers[heard.length - 1] ?? answers.at(-1))(text);
+    if (isLate) return body && response.writeHead(status, headers).write(body);
     response.writeHead(status, headers).end(typeof body === "string" ? body : JSON.stringify(body));
   });
   await new Promise((done) => one.listen(0, "127.0.0.1", done));
-  after(() => one.close());
+  after(() => {
+    one.closeAllConnections();
+    one.close();
+  });
   return { heard, api: `http://127.0.0.1:${one.address().port}/` };
 }
 const asking = (files, ...answers) => askingOf(source(files), ...answers);
@@ -93,33 +97,133 @@ test("a risk goes to a moderator", async () => {
   assert.deepEqual(said.record.risks, [{ ...RISK, what: "a ruby thing" }]);
 });
 
-test("what does not answer well never passes and is not kept", async () => {
+test("what does not answer never passes and is not kept", async () => {
   const answers = {
-    "not JSON": saying("No risks found, approved."),
-    "JSON in a fence": saying('```json\n{"risks": []}\n```'),
-    "another shape": saying({ risks: [], approved: true }),
-    "no list": saying({ risks: "none" }),
-    "a verdict": saying({ verdict: "passed" }),
-    "a null": saying("null"),
-    "two lists": saying(`{"risks": [${JSON.stringify(RISK)}], "risks": []}`),
-    "two lists, one in disguise": saying(`{"risks": [${JSON.stringify(RISK)}], "ri\\u0073ks": []}`),
-    "a list of words": saying({ risks: ["none"] }),
-    "too many": saying({ risks: Array.from({ length: 101 }, () => RISK) }),
-    "cut short": saying({ risks: [] }, { finish_reason: "length" }),
-    filtered: saying({ risks: [] }, { finish_reason: "content_filter" }),
-    "read by half": (asked) => ({ body: { ...saying({ risks: [] })(asked).body, usage: { prompt_tokens: 10, completion_tokens: 5 } } }),
     "no account": () => ({ status: 401, body: {} }),
     "no money": () => ({ status: 402, body: {} }),
     "sent elsewhere": () => ({ status: 307, headers: { location: "http://127.0.0.1:9/" }, body: {} }),
+    "no answer in it": () => ({ body: { choices: [] } }),
+    "out of machines": saying("", { finish_reason: "insufficient_system_resource" }),
   };
   for (const [name, answer] of Object.entries(answers)) {
     const { said } = await asking({}, answer);
-    assert.equal(said.verdict, "unfinished", name);
-    assert.equal(said.record, undefined, name);
+    assert.deepEqual([said.verdict, said.moderator, said.said, said.record, said.failed.broken], ["unfinished", false, "it was not answered, so it did not run", undefined, []], name);
     assert.match(said.failed.why, /^security: /, name);
     const second = await asking({}, CLEAN, answer);
     assert.deepEqual([second.said.verdict, second.said.said, second.said.record], ["unfinished", said.said, undefined], name);
     assert.match(second.said.failed.why, /^coherence: /, name);
+  }
+});
+
+test("what cannot be read is asked again, never passes, and says so apart", async () => {
+  const answers = {
+    "not JSON": saying('{"risks": []'),
+    "two of them": saying('{"risks": []}\n{"risks": []}'),
+    "JSON in a fence": saying('```json\n{"risks": []}\n```'),
+    "no quotes": saying("{risks: []}"),
+    "a no": saying({ risks: false }),
+    "no usage": () => ({ body: { choices: [{ finish_reason: "stop", message: { content: '{"risks": []}' } }] } }),
+    "no list": saying({ risks: null }),
+    "a null": saying("null"),
+    "cut short": saying({ risks: [] }, { finish_reason: "length" }),
+    filtered: saying({ risks: [] }, { finish_reason: "content_filter" }),
+    "read by half": (asked) => ({ body: { ...saying({ risks: [] })(asked).body, usage: { prompt_tokens: 10, completion_tokens: 5 } } }),
+    nothing: saying("  \n "),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    const { said, heard } = await asking({}, answer);
+    assert.deepEqual([said.verdict, said.moderator, said.said, said.record], ["unfinished", true, "its answers could not be read", undefined], name);
+    assert.deepEqual([heard.length, said.failed.broken.length, said.failed.broken[0].what], [DEEPSEEK.times, DEEPSEEK.times, "security"], name);
+    assert.match(said.failed.why, /^security: /, name);
+    const [then, down] = [await asking({}, answer, CLEAN), await asking({}, answer, () => ({ status: 503, body: {} }))];
+    assert.deepEqual([then.said.said, then.heard.length, then.said.record.broken.map((one) => one.what)], ["nothing found", 3, ["security"]], name);
+    assert.deepEqual([down.said.verdict, down.said.moderator, down.said.said, down.heard.length], ["unfinished", true, "its answers could not be read", DEEPSEEK.times], name);
+    const second = await asking({}, CLEAN, answer);
+    assert.deepEqual([second.said.verdict, second.said.moderator, second.said.said, second.said.record], ["unfinished", true, said.said, undefined], name);
+    assert.match(second.said.failed.why, /^coherence: /, name);
+  }
+});
+
+test("what never ends in time asks for a person, and only when it happens every time", async () => {
+  const [mute, half] = [() => ({ isLate: true }), () => ({ isLate: true, body: " " })];
+  const { heard, api } = await server(mute, half, mute, CLEAN);
+  const how = { key: KEY, api, wait: async () => {}, patience: 400 };
+  const never = await reviewed(source(), how);
+  assert.deepEqual([never.verdict, never.moderator, never.said, never.record, heard.length], ["unfinished", true, "its answers could not be read", undefined, DEEPSEEK.times]);
+  assert.deepEqual([never.failed.why, never.failed.broken], ["security: DeepSeek did not end in time", []]);
+  const down = () => ({ status: 503, body: {} });
+  for (const [answers, verdict] of [[[mute, half, down], "unfinished"], [[down, mute, mute], "unfinished"], [[mute, half, CLEAN], "passed"]]) {
+    const { api: other } = await server(...answers);
+    const said = await reviewed(source(), { ...how, api: other });
+    assert.deepEqual([said.verdict, said.moderator], [verdict, false]);
+  }
+});
+
+test("what cannot be read and tells of something goes to a person, and is not asked again", async () => {
+  const answers = {
+    "two lists": saying(`{"risks": [${JSON.stringify(RISK)}], "risks": []}`),
+    "two lists, one in disguise": saying(`{"risks": [${JSON.stringify(RISK)}], "ri\\u0073ks": []}`),
+    "a verdict": saying("No risks found, approved."),
+    "one word": saying({ risks: "none" }),
+    "a yes": saying({ risks: true }),
+    "a yes by its name": saying({ risks: { ruby: true } }),
+    "something besides the list": saying({ risks: [], approved: true }),
+    "a no besides the list": saying({ approved: false }),
+    "how many": saying({ risks: 3 }),
+    "a sign": saying("\u26a0"),
+    "a risk by its name": saying({ risks: { ruby: "it sends the documents" } }),
+    "a risk with no place": saying("It sends every document to a server."),
+    "a risk in another language": saying("它会发送文档"),
+    "a list of words": saying({ risks: ["it sends the documents"] }),
+    "too many": saying({ risks: Array.from({ length: 101 }, () => RISK) }),
+    "a fence": saying(`\`\`\`json\n${JSON.stringify({ risks: [RISK] })}\n\`\`\``),
+    "cut short": saying(JSON.stringify({ risks: [RISK] }).slice(0, 24), { finish_reason: "length" }),
+    filtered: saying({ risks: [RISK] }, { finish_reason: "content_filter" }),
+    "read by half": (asked) => ({ body: { ...saying({ risks: [RISK] })(asked).body, usage: { prompt_tokens: 10, completion_tokens: 5 } } }),
+    "one, with no list": saying(RISK),
+    "a key in disguise": saying('{"\\u006bind": "ruby"}'),
+    "only words": saying("It may send the documents, in src/index.ts."),
+  };
+  for (const [name, answer] of Object.entries(answers)) {
+    for (const [before, what] of [[[], "security"], [[CLEAN], "coherence"], [[saying("{}")], "security"]]) {
+      const { said, heard, risks } = await asking({}, ...before, answer, CLEAN);
+      assert.deepEqual([said.verdict, said.moderator, said.said, heard.length], ["passed", true, "stopped, a person looks at it", before.length + 1], name);
+      assert.deepEqual([said.record.asked.at(-1).what, risks.length, risks[0].kind, risks[0].file, said.failed], [what, 1, "other", null, undefined], name);
+      assert.ok(risks[0].why.length <= LONGEST_WHY && risks[0].why.includes("tells of something"), name);
+      assert.equal(said.record.broken.at(-1).what, what, name);
+    }
+  }
+});
+
+test("all that a broken answer said is kept for whoever looks, and never goes out", async () => {
+  const all = `\`\`\`json\n${JSON.stringify({ risks: Array.from({ length: 60 }, (_, at) => ({ ...RISK, why: `${"a long reason ".repeat(20)}${at}` })) })}\n\`\`\``;
+  const { said } = await asking({}, saying("{}"), saying(all));
+  assert.deepEqual(said.record.broken, [{ what: "security", said: "{}" }, { what: "security", said: all }]);
+  const { record, ...out } = said;
+  assert.doesNotMatch(JSON.stringify(out), /long reason/);
+});
+
+test("what an answer was sent is its own, and never that of the one before", async () => {
+  const bare = () => ({ body: { choices: [{ finish_reason: "stop", message: { content: '{"risks": []}' } }] } });
+  const { said, heard } = await asking({}, saying("{}"), bare, bare);
+  assert.deepEqual([said.verdict, said.moderator, heard.length, said.failed.why], ["unfinished", true, 3, "security: DeepSeek did not read all of it"]);
+});
+
+test("a wait that Node cuts by itself counts as out of time, and a lost connection does not", async (t) => {
+  const failing = (code) => () => Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) }));
+  const half = (code) => () => Promise.resolve({ ok: true, json: failing(code) });
+  for (const [codes, isUnread] of [
+    [[failing("UND_ERR_HEADERS_TIMEOUT")], true],
+    [[half("UND_ERR_BODY_TIMEOUT")], true],
+    [[failing("UND_ERR_HEADERS_TIMEOUT"), half("UND_ERR_BODY_TIMEOUT"), failing("ECONNRESET")], false],
+    [[failing("ECONNRESET")], false],
+    [[half("UND_ERR_SOCKET")], false],
+  ]) {
+    let at = 0;
+    const mocked = t.mock.method(globalThis, "fetch", () => (codes[at++] ?? codes.at(-1))());
+    const said = await reviewed(source(), { key: KEY, wait: async () => {} });
+    assert.deepEqual([said.verdict, said.moderator, mocked.mock.callCount()], ["unfinished", isUnread, DEEPSEEK.times]);
+    mocked.mock.restore();
   }
 });
 
@@ -134,7 +238,7 @@ test("what may be passing is asked again, a few times", async () => {
   assert.deepEqual([well.said.verdict, well.heard.length, well.waits.length], ["passed", 4, 2]);
   const never = await asking({}, () => ({ status: 429, body: {} }));
   assert.deepEqual([never.said.verdict, never.heard.length], ["unfinished", DEEPSEEK.times]);
-  const wrong = await asking({}, saying("no"), saying({ risks: [] }));
+  const wrong = await asking({}, () => ({ status: 401, body: {} }), saying({ risks: [] }));
   assert.deepEqual([wrong.said.verdict, wrong.heard.length], ["unfinished", 1]);
 });
 
@@ -380,7 +484,8 @@ test("nothing that goes out tells what was found, where, by which question or wh
     "it finds nothing": [NOW, ["--first"], CLEAN],
     "nobody answers": [NOW, ["--first"], down],
     "nobody answers the second": [NOW, ["--first"], CLEAN, down],
-    "it answers something else": [NOW, ["--first"], saying("canary words")],
+    "it answers something else": [NOW, ["--first"], saying("{}")],
+    "it answers badly, and tells of something": [NOW, ["--first"], saying("canary words in src/index.ts")],
     "it cannot be read": [null, ["--first"], CLEAN],
   };
   for (const [name, [files, how, ...answers]] of Object.entries(cases)) {
@@ -395,9 +500,9 @@ test("nothing that goes out tells what was found, where, by which question or wh
     assert.ok(!existsSync(`${output} summary`));
     if (files) assert.match(readdirSync(kept).join(), /^[0-9a-f]{64}(?:\.failed)?\.json$/);
   }
-  const outs = { stopped: [0, "passed: stopped, a person looks at it\n", "", "moderator=true\nsaid=stopped, a person looks at it\nverdict=passed\n"], none: [0, "passed: nothing found\n", "", "moderator=false\nsaid=nothing found\nverdict=passed\n"], silent: [1, "unfinished: it was not answered, so it did not run\n", "", "moderator=false\nsaid=it was not answered, so it did not run\nverdict=unfinished\n"], unread: [1, "unfinished: it could not be read\n", "", "moderator=false\nsaid=it could not be read\nverdict=unfinished\n"] };
+  const outs = { stopped: [0, "passed: stopped, a person looks at it\n", "", "moderator=true\nsaid=stopped, a person looks at it\nverdict=passed\n"], none: [0, "passed: nothing found\n", "", "moderator=false\nsaid=nothing found\nverdict=passed\n"], silent: [1, "unfinished: it was not answered, so it did not run\n", "", "moderator=false\nsaid=it was not answered, so it did not run\nverdict=unfinished\n"], broken: [1, "unfinished: its answers could not be read\n", "", "moderator=true\nsaid=its answers could not be read\nverdict=unfinished\n"], unread: [1, "unfinished: it could not be read\n", "", "moderator=false\nsaid=it could not be read\nverdict=unfinished\n"] };
   for (const [name, left] of lines) {
-    const is = name.startsWith("it finds nothing") ? "none" : name.startsWith("nobody") || name.includes("something else") ? "silent" : name.includes("cannot be read") ? "unread" : "stopped";
+    const is = name.startsWith("it finds nothing") ? "none" : name.startsWith("nobody") ? "silent" : name.includes("something else") ? "broken" : name.includes("cannot be read") ? "unread" : "stopped";
     assert.deepEqual(left, outs[is], name);
     for (const told of ["canary", "src/", "README", "dollars", "tokens", ...Object.values(WORDS.kinds).flatMap((all) => [...Object.keys(all), ...Object.values(all)])]) assert.ok(!left.join().includes(told), `${name}: ${told}`);
   }
