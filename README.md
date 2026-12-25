@@ -46,7 +46,9 @@ can propose a change to this one, and neither holds a token of the other.
    is an SLH-DSA signature, and Tisty takes no other kind.
 7. **It is published** as a release of its own, with the package as it was
    checked and its seal beside it, `<package>.zip.seal.json`. The signed index,
-   `directory.json`, is made again from all of them, with the list of keys.
+   `directory.json`, is made again from all of them, with the list of keys. Beside it
+   goes `abouts.json`, with what each says of itself at length, whose fingerprint is in
+   the index.
 
 If a check fails, that version is not published. A version is published once:
 any change is a new version, and only its seal is ever made again.

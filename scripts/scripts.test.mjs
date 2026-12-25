@@ -10,6 +10,7 @@ import { alerts } from "./alerts.mjs";
 import { scanned, verdict } from "./antivirus.mjs";
 import { asking } from "./asking.mjs";
 import { loose, misnamed } from "./deps.mjs";
+import { first } from "./listed.mjs";
 import { compared, proposing, resultAt, rules } from "./proposed.mjs";
 import { awaited, judged, ran } from "./ran.mjs";
 import { checked, report, together } from "./report.mjs";
@@ -1275,4 +1276,43 @@ test("a package that comes out different each time is told before it is merged",
   assert.equal(alike(one, same).status, 0);
   assert.equal(alike(one, other).status, 1);
   assert.equal(alike(one, tar("more", { "package/index.js": "x", "package/more.js": "x" })).status, 1);
+});
+
+const signedAt = (at, more = {}) => ({ id: "kanban", version: "1.0.0", account: "ana", accountId: 55, again: false, at, ...more });
+
+test("a version is of the day it was first signed, and sealing it again does not make it new", () => {
+  const [early, late] = ["2026-12-01T03:00:00.000Z", "2026-12-05T03:00:00.000Z"].map((at) => signedAt(at));
+  const again = signedAt("2026-11-01T03:00:00.000Z", { again: true });
+  assert.equal(first([late, again, early]), early);
+  assert.equal(first([again]), null);
+  assert.equal(first([]), null);
+});
+
+test("each package is listed under the name its account has now, or its folder when GitHub does not say", onUnix, () => {
+  const at = answering("listed", {});
+  write(at, {
+    gh: `#!/usr/bin/env node
+const said = { "user/55": "ana-now\\n", "user/77": "not a name\\n" }[process.argv[4]];
+if (said) process.stdout.write(said);
+else process.exit(1);
+`,
+  });
+  const packages = write(join(at, "packages"), {
+    "kanban-1.0.0.zip": "",
+    "kanban-1.0.0.signed-1-1.json": signedAt("2026-12-01T03:00:00.000Z"),
+    "kanban-1.0.0.signed-9-1.json": signedAt("2026-12-20T03:00:00.000Z", { again: true }),
+    "gone-1.0.0.zip": "",
+    "gone-1.0.0.signed-2-1.json": signedAt("2026-12-02T03:00:00.000Z", { account: "bob", accountId: 66 }),
+    "odd-1.0.0.zip": "",
+    "odd-1.0.0.signed-3-1.json": signedAt("2026-12-03T03:00:00.000Z", { account: "eve", accountId: 77 }),
+    "bare-1.0.0.zip": "",
+  });
+  const said = run("listed.mjs", [packages], at);
+  assert.equal(said.status, 0, said.stderr);
+  const listed = (name) => JSON.parse(readFileSync(join(packages, `${name}-1.0.0.zip.listed.json`), "utf8"));
+  assert.deepEqual(listed("kanban"), { author: "ana-now", on: "2026-12-01" });
+  assert.deepEqual(listed("gone"), { author: "bob", on: "2026-12-02" });
+  assert.deepEqual(listed("odd"), { author: "eve", on: "2026-12-03" });
+  assert.equal(existsSync(join(packages, "bare-1.0.0.zip.listed.json")), false);
+  assert.match(said.stderr, /::warning::nothing says who signed bare-1\.0\.0\.zip/);
 });

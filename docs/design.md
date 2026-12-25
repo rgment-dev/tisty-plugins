@@ -30,6 +30,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `record.mjs write \| keep` | Writes what was signed, by which rules and by whom, and keeps it on the branch `results` |
 | `target.mjs` | Tells which commit a release is made at. Takes `GITHUB_SHA` |
 | `releases.mjs [--withdrawn \| --unmatched]` | The releases that are of a plugin; those withdrawn; or whether `withdrawn.json` names one never published |
+| `listed.mjs <packages>` | Says whose each package is, and the day it was first signed, for the index |
 | `trial.sh <tisty> <package.zip> <sha256>` | Seals a package with keys made and thrown away, and reads the index back |
 | `broken.sh <tisty> <work>` | Holds that broken copies of the template are stopped, each for its own reason |
 
@@ -178,6 +179,15 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 ### The index
 
+- What an entry says is read from the sealed package of its newest version, and not from
+  the pull request. Its author is the name GitHub gives now to the number of the account,
+  or its folder in Tisty if GitHub does not say.
+- The day of a version is that of its first signature, from the record beside its release.
+  Sealing it again does not make it new. A package with no record is left out.
+- `abouts.json` has no signature. The signed index names its address, its size and its
+  fingerprint, and both go in the same release. If it is lost, only the long texts are.
+- The app refuses an index past 4 MB, and with it what is withdrawn. So before that each
+  plugin keeps fewer versions.
 - It is made again from what is published, so a run that is skipped or lost leaves
   nothing out of the next one.
 - It names up to ten versions of each plugin, which is all Tisty reads, so that a

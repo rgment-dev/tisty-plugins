@@ -3,11 +3,14 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use tempfile::TempDir;
-use tisty_directory::index::{Published, address, offered, read, signed as indexed, withdrawals};
+use tisty_directory::index::{
+    Listed, Published, Signed, address, offered, read, signed as indexed, withdrawals,
+};
 use tisty_directory::key::{Signer, made};
 use tisty_directory::keys::{Change, Held, next, write_roots};
 use tisty_directory::package::{Contents, admitted, packed, zipped};
 use tisty_directory::sign::{Approved, Checked, sealed};
+use tisty_plugin::abouts::Abouts;
 use tisty_plugin::directory::{Index, Release, Shown, Withdrawn, delivered};
 use tisty_plugin::package::sha256;
 use tisty_plugin::trust::Provenance;
@@ -140,8 +143,16 @@ impl Case {
             name: "published.zip".to_owned(),
             zip: self.bytes,
             seal: Some(seal),
+            listed: listed(),
         }
     }
+}
+
+fn listed() -> Option<Listed> {
+    Some(Listed {
+        author: "ana".to_owned(),
+        on: "2026-12-24".to_owned(),
+    })
 }
 
 fn one(version: &str) -> Published {
@@ -155,7 +166,17 @@ fn index(
     previous: Option<&[u8]>,
 ) -> Option<Vec<u8>> {
     let mut offered = offered(published, &[], REPOSITORY, held);
-    indexed(&mut offered, &[], previous, published, held, &signer(by)).unwrap()
+    indexed(
+        &mut offered,
+        &[],
+        previous,
+        published,
+        REPOSITORY,
+        held,
+        &signer(by),
+    )
+    .unwrap()
+    .map(|one| one.directory)
 }
 
 const NETWORK: &str =
@@ -260,6 +281,7 @@ fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
         entry.versions,
         [Release {
             version: "1.0.0".to_owned(),
+            on: "2026-12-24".to_owned(),
             api: "1.0.0".to_owned(),
             tisty: ">=1.60.0".to_owned(),
             platforms: vec!["windows".to_owned(), "macos".to_owned()],
@@ -283,6 +305,7 @@ fn a_release_shows_the_permissions_its_manifest_asks_for() {
         name: "asking.zip".to_owned(),
         zip: asking.bytes,
         seal: Some(seal),
+        listed: listed(),
     }];
 
     let offered = offered(&published, &[], REPOSITORY, &held);
@@ -336,7 +359,18 @@ fn a_key_the_list_does_not_name_seals_nothing_and_signs_no_index() {
     assert!(kanban.sealed(&held, "next").is_err());
     let published = [one("1.0.0")];
     let mut entries = offered(&published, &[], REPOSITORY, &held);
-    assert!(indexed(&mut entries, &[], None, &published, &held, &signer("next")).is_err());
+    assert!(
+        indexed(
+            &mut entries,
+            &[],
+            None,
+            &published,
+            REPOSITORY,
+            &held,
+            &signer("next")
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -437,6 +471,7 @@ fn a_plugin_of_tistys_own_that_this_tisty_does_not_show_is_told_and_stops_no_oth
             name: "own.zip".to_owned(),
             zip: own.bytes,
             seal: Some(seal),
+            listed: listed(),
         },
     ];
 
@@ -460,6 +495,29 @@ fn a_plugin_of_tistys_own_that_this_tisty_does_not_show_is_told_and_stops_no_oth
 }
 
 #[test]
+fn an_id_of_tistys_own_that_this_tisty_does_not_show_stops_no_other() {
+    let held = held(&MADE.own);
+    let own = case("tisty-board", "1.0.0", "");
+    let approved = own.approved(Approved::ByOwner);
+    let seal = sealed(&own.bytes, &approved, &held, &signer("officials")).unwrap();
+    let published = [
+        one("1.0.0"),
+        Published {
+            name: "own.zip".to_owned(),
+            zip: own.bytes,
+            seal: Some(seal),
+            listed: listed(),
+        },
+    ];
+
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let read = read(&index, &published, &held).unwrap();
+    let ids: Vec<_> = read.entries.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(ids, ["kanban-board"]);
+}
+
+#[test]
 fn with_no_key_of_the_officials_none_of_tistys_own_is_offered() {
     let held = held(&MADE.first);
     let own = case("brainsty", "1.0.0", "");
@@ -469,6 +527,7 @@ fn with_no_key_of_the_officials_none_of_tistys_own_is_offered() {
         name: "own.zip".to_owned(),
         zip: own.bytes,
         seal: Some(seal),
+        listed: listed(),
     }];
 
     let offered = offered(&published, &[], REPOSITORY, &held);
@@ -664,11 +723,12 @@ fn what_was_withdrawn_goes_in_the_signed_index() {
         &withdrawn,
         None,
         &published,
+        REPOSITORY,
         &held,
         &signer("community"),
     );
 
-    let directory = read(&index.unwrap().unwrap(), &published, &held).unwrap();
+    let directory = read(&index.unwrap().unwrap().directory, &published, &held).unwrap();
     assert_eq!(directory.withdrawn, withdrawn);
     assert!(directory.pauses("other-one", "3.0.0").is_some());
 }
@@ -861,6 +921,7 @@ fn junk() -> Published {
         name: "broken-9.0.0.zip".to_owned(),
         zip: b"not a package".to_vec(),
         seal: None,
+        listed: listed(),
     }
 }
 
@@ -883,11 +944,12 @@ fn a_package_that_cannot_be_read_is_left_out_and_the_rest_go_out() {
         &withdrawn,
         None,
         &published,
+        REPOSITORY,
         &held,
         &signer("community"),
     );
 
-    let directory = read(&index.unwrap().unwrap(), &published, &held).unwrap();
+    let directory = read(&index.unwrap().unwrap().directory, &published, &held).unwrap();
     assert_eq!(directory.entries.len(), 1);
     assert_eq!(directory.withdrawn, withdrawn);
     assert_eq!(offered.left_out.len(), 1);
@@ -911,11 +973,12 @@ fn an_entry_the_app_would_not_show_is_left_out_and_the_rest_go_out() {
             &withdrawn,
             None,
             &published,
+            REPOSITORY,
             &held,
             &signer("community"),
         );
 
-        let directory = read(&index.unwrap().unwrap(), &published, &held).unwrap();
+        let directory = read(&index.unwrap().unwrap().directory, &published, &held).unwrap();
         let ids: Vec<_> = directory
             .entries
             .iter()
@@ -949,13 +1012,30 @@ fn the_command_warns_of_a_package_it_cannot_read_and_signs_the_rest() {
         good.seal.unwrap(),
     )
     .unwrap();
+    std::fs::write(
+        packages.join("kanban-board-1.0.0.zip.listed.json"),
+        r#"{"author":"ana","on":"2026-12-24"}"#,
+    )
+    .unwrap();
     std::fs::write(packages.join("broken-9.0.0.zip"), junk().zip).unwrap();
+    let torn = case("torn", "1.0.0", "").published(&held, "next");
+    std::fs::write(packages.join("torn-1.0.0.zip"), &torn.zip).unwrap();
+    std::fs::write(
+        packages.join("torn-1.0.0.zip.seal.json"),
+        torn.seal.unwrap(),
+    )
+    .unwrap();
+    std::fs::write(packages.join("torn-1.0.0.zip.listed.json"), "{").unwrap();
     let withdrawn = folder.path().join("withdrawn.json");
     std::fs::write(&withdrawn, "[]").unwrap();
 
     let said = std::process::Command::new(env!("CARGO_BIN_EXE_tisty-directory"))
         .arg("index")
-        .args([&packages, &folder.path().join("directory.json")])
+        .args([
+            &packages,
+            &folder.path().join("directory.json"),
+            &folder.path().join("abouts.json"),
+        ])
         .arg("--keys")
         .arg(into.path())
         .args(["--repository", REPOSITORY, "--withdrawn"])
@@ -978,4 +1058,156 @@ fn the_command_warns_of_a_package_it_cannot_read_and_signs_the_rest() {
         err.contains("::warning::left out of the index: broken-9.0.0.zip"),
         "{err}"
     );
+}
+
+const TOLD: &str = r#"{"id":"kanban-board","name":"Kanban board","version":"1.0.0","api":"1.0.0",
+        "description":"A board.","about":"A board of your tasks.\nIt moves them.",
+        "categories":["planning"],"keywords":["kanban","cards"],
+        "author":{"name":"Somebody","url":"https://example.com"},"repository":"https://github.com/ana/kanban",
+        "license":"MIT","tisty":">=1.60.0","platforms":["windows","macos"],
+        "permissions":[],"contributes":{}}"#;
+
+fn telling(manifest: &str, locales: &[(&str, &str)]) -> Published {
+    let mut files = files(manifest.as_bytes());
+    for (tongue, said) in locales {
+        files.insert(format!("locales/{tongue}.json"), said.as_bytes().to_vec());
+    }
+    let bytes = zipped(&files).unwrap();
+    let case = Case {
+        sha256: sha256(&bytes),
+        manifest: manifest.as_bytes().to_vec(),
+        bytes,
+    };
+    case.published(&held(&MADE.first), "community")
+}
+
+fn signed_over(published: &[Published], previous: Option<&[u8]>) -> Option<Signed> {
+    let held = held(&MADE.first);
+    let mut offered = offered(published, &[], REPOSITORY, &held);
+    indexed(
+        &mut offered,
+        &[],
+        previous,
+        published,
+        REPOSITORY,
+        &held,
+        &signer("community"),
+    )
+    .unwrap()
+}
+
+#[test]
+fn an_entry_tells_whose_it_is_and_how_it_is_found_in_each_language() {
+    let es = r#"{"name":"Tablero","keywords":["tablero"],"about":"Un tablero de tus tareas."}"#;
+    let published = [telling(TOLD, &[("es", es), ("fr", "{}")])];
+    let signed = signed_over(&published, None).unwrap();
+    let directory = read(&signed.directory, &published, &held(&MADE.first)).unwrap();
+
+    let entry = &directory.entries[0];
+    assert_eq!(
+        (entry.author.as_str(), entry.versions[0].on.as_str()),
+        ("ana", "2026-12-24")
+    );
+    assert_eq!(
+        (&entry.categories[..], &entry.keywords[..]),
+        (
+            &["planning".to_owned()][..],
+            &["kanban".to_owned(), "cards".to_owned()][..]
+        )
+    );
+    assert_eq!(entry.locales.keys().collect::<Vec<_>>(), ["es"]);
+    assert_eq!(
+        (entry.told("es").name, entry.told("en").name),
+        ("Tablero", "Kanban board")
+    );
+
+    let named = directory.abouts.unwrap();
+    assert_eq!(
+        named.url,
+        format!(
+            "https://github.com/{REPOSITORY}/releases/download/directory-{}/abouts.json",
+            directory.issued
+        )
+    );
+    let abouts = Abouts::read(&signed.abouts.unwrap(), &named).unwrap();
+    assert_eq!(
+        abouts.of("kanban-board", "es"),
+        Some("Un tablero de tus tareas.")
+    );
+    assert_eq!(
+        abouts.of("kanban-board", "fr"),
+        Some("A board of your tasks.\nIt moves them.")
+    );
+}
+
+#[test]
+fn the_same_plugins_ask_for_no_new_index_and_a_new_long_text_does() {
+    let published = [telling(TOLD, &[])];
+    let first = signed_over(&published, None).unwrap();
+    assert!(signed_over(&published, Some(&first.directory)).is_none());
+
+    let es = r#"{"about":"Un tablero."}"#;
+    assert!(signed_over(&[telling(TOLD, &[("es", es)])], Some(&first.directory)).is_some());
+
+    let quiet = [one("1.0.0")];
+    let none = signed_over(&quiet, None).unwrap();
+    assert!(none.abouts.is_none());
+    assert!(signed_over(&quiet, Some(&none.directory)).is_none());
+}
+
+#[test]
+fn what_says_no_author_or_day_is_left_out_alone() {
+    let held = held(&MADE.first);
+    let mut unsaid = one("1.1.0");
+    unsaid.listed = None;
+    let published = [unsaid, one("1.0.0")];
+    let offered = offered(&published, &[], REPOSITORY, &held);
+    assert_eq!(offered.entries[0].versions.len(), 1);
+    assert_eq!(
+        offered.left_out,
+        ["kanban-board 1.1.0: nothing says whose it is and when it was signed"]
+    );
+
+    for (author, on) in [("", "2026-12-24"), ("ana", "yesterday")] {
+        let mut wrong = telling(TOLD, &[]);
+        wrong.listed = Some(Listed {
+            author: author.to_owned(),
+            on: on.to_owned(),
+        });
+        let signed = signed_over(&[wrong], None).unwrap();
+        assert!(signed.abouts.is_none(), "{author} {on}");
+    }
+}
+
+#[test]
+fn an_index_too_large_gives_up_versions_before_it_gives_up() {
+    let held = held(&MADE.first);
+    let published = [one("1.1.0"), one("1.0.0")];
+    let mut offered = offered(&published, &[], REPOSITORY, &held);
+    let entry = offered.entries[0].clone();
+    offered.entries = (0..2_200)
+        .map(|at| {
+            let mut one = entry.clone();
+            one.id = format!("board-{at}");
+            for release in &mut one.versions {
+                release.zip = "a".repeat(1_900);
+            }
+            one
+        })
+        .collect();
+
+    let said = indexed(
+        &mut offered,
+        &[],
+        None,
+        &published,
+        REPOSITORY,
+        &held,
+        &signer("community"),
+    );
+
+    let why = said.err().unwrap();
+    assert!(why.contains("with one version of each plugin"), "{why}");
+    assert!(offered.entries.iter().all(|one| one.versions.len() == 1));
+    assert_eq!(offered.left_out.len(), 1);
 }

@@ -3,10 +3,13 @@ use std::collections::BTreeMap;
 
 use semver::Version;
 use serde::Deserialize;
+use tisty_plugin::abouts::{self, About, Abouts, Named};
 use tisty_plugin::archive::{LIMITS, contents};
 use tisty_plugin::directory::{
-    self, Directory, Entry, Fault, Index, Reason, Release, Shown, Withdrawn, delivered, to_sign,
+    self, Directory, Entry, Fault, Index, Reason, Release, Shown, Withdrawn, Words, delivered,
+    to_sign,
 };
+use tisty_plugin::locale::{self, FALLBACK, Locales};
 use tisty_plugin::manifest::{Manifest, Permission};
 use tisty_plugin::package::{MANIFEST, sha256};
 use tisty_plugin::reserved;
@@ -23,6 +26,18 @@ pub struct Published {
     pub name: String,
     pub zip: Vec<u8>,
     pub seal: Option<Vec<u8>>,
+    pub listed: Option<Listed>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Listed {
+    pub author: String,
+    pub on: String,
+}
+
+pub struct Signed {
+    pub directory: Vec<u8>,
+    pub abouts: Option<Vec<u8>>,
 }
 
 pub fn withdrawals(bytes: &[u8]) -> Result<Vec<Withdrawn>, String> {
@@ -59,9 +74,14 @@ pub fn address(repository: &str, id: &str, version: &str) -> String {
     format!("https://github.com/{repository}/releases/download/{id}-v{version}/{id}-{version}.zip")
 }
 
+fn address_of_abouts(repository: &str, issued: u64) -> String {
+    format!("https://github.com/{repository}/releases/download/directory-{issued}/abouts.json")
+}
+
 #[derive(Debug, Default)]
 pub struct Offered {
     pub entries: Vec<Entry>,
+    pub abouts: BTreeMap<String, About>,
     pub left_out: Vec<String>,
 }
 
@@ -98,13 +118,12 @@ pub fn offered(
             }
             let version = said.version.clone();
             match released(said, one, repository, held) {
-                Ok((manifest, release)) => entry
-                    .get_or_insert_with(|| Entry {
-                        id: id.clone(),
-                        name: manifest.name,
-                        description: Some(manifest.description),
-                        tags: Vec::new(),
-                        versions: Vec::new(),
+                Ok((told, release)) => entry
+                    .get_or_insert_with(|| {
+                        offered
+                            .abouts
+                            .extend(about(&told).map(|said| (id.clone(), said)));
+                        entry_of(told)
                     })
                     .versions
                     .push(release),
@@ -114,6 +133,46 @@ pub fn offered(
         offered.entries.extend(entry);
     }
     offered
+}
+
+struct Told {
+    manifest: Manifest,
+    locales: Locales,
+    author: String,
+}
+
+fn entry_of(told: Told) -> Entry {
+    let words = told.locales.into_iter().map(|(tongue, said)| {
+        let words = Words {
+            name: said.name,
+            description: said.description,
+            keywords: said.keywords,
+        };
+        (tongue, words)
+    });
+    Entry {
+        id: told.manifest.id,
+        name: told.manifest.name,
+        description: Some(told.manifest.description),
+        author: told.author,
+        categories: told.manifest.categories,
+        keywords: told.manifest.keywords,
+        locales: words.filter(|(_, one)| *one != Words::default()).collect(),
+        versions: Vec::new(),
+    }
+}
+
+fn about(told: &Told) -> Option<About> {
+    let first = told.manifest.about.as_deref();
+    let each = told.locales.iter();
+    Some(About {
+        about: first
+            .or_else(|| locale::about(&told.locales, None, FALLBACK))?
+            .to_owned(),
+        locales: each
+            .filter_map(|(tongue, said)| Some((tongue.clone(), said.about.clone()?)))
+            .collect(),
+    })
 }
 
 #[derive(Deserialize)]
@@ -134,17 +193,22 @@ fn released(
     one: &Published,
     repository: &str,
     held: &Held,
-) -> Result<(Manifest, Release), String> {
+) -> Result<(Told, Release), String> {
     if reserved(&said.id) && held.keys.officials.is_none() {
         return Err("the list of keys names none of the officials".into());
     }
     let seal = one.seal.as_deref().ok_or("its release carries no seal")?;
+    let listed = one
+        .listed
+        .as_ref()
+        .ok_or("nothing says whose it is and when it was signed")?;
     let admission = admitted(&one.zip, seal, held.trust())?;
     let manifest = admission.manifest().clone();
     let version = said.version.to_string();
     let release = Release {
         zip: address(repository, &said.id, &version),
         version,
+        on: listed.on.clone(),
         api: manifest.api.to_string(),
         tisty: manifest.tisty.to_string(),
         platforms: said.platforms,
@@ -153,7 +217,12 @@ fn released(
         size: one.zip.len() as u64,
         print: admission.print().to_owned(),
     };
-    Ok((manifest, release))
+    let told = Told {
+        manifest,
+        locales: admission.locales().clone(),
+        author: listed.author.clone(),
+    };
+    Ok((told, release))
 }
 
 fn shown(asked: &[Permission]) -> Vec<Shown> {
@@ -200,6 +269,44 @@ fn unshown(bytes: &[u8], directory: &Directory, held: &Held) -> Result<Vec<Strin
     }
 }
 
+fn fewer(offered: &mut Offered) -> Result<(), String> {
+    let most = offered.entries.iter().map(|one| one.versions.len()).max();
+    let kept = most
+        .unwrap_or_default()
+        .checked_sub(1)
+        .filter(|kept| *kept > 0)
+        .ok_or("the index is larger than the app takes, with one version of each plugin")?;
+    for one in &mut offered.entries {
+        one.versions.truncate(kept);
+    }
+    offered.left_out.push(format!(
+        "all but the newest {kept} versions of each plugin, for the index to be one the app takes"
+    ));
+    Ok(())
+}
+
+fn written(offered: &mut Offered) -> Result<Option<Vec<u8>>, String> {
+    loop {
+        if offered.abouts.is_empty() {
+            return Ok(None);
+        }
+        let bytes = serde_json::to_vec(&offered.abouts).map_err(|e| e.to_string())?;
+        if bytes.len() <= abouts::MOST_BYTES {
+            return Ok(Some(bytes));
+        }
+        let size =
+            |one: &About| one.about.len() + one.locales.values().map(String::len).sum::<usize>();
+        let longest = offered.abouts.iter().max_by_key(|(_, one)| size(one));
+        let Some(id) = longest.map(|(id, _)| id.clone()) else {
+            return Ok(None);
+        };
+        offered.abouts.remove(&id);
+        offered
+            .left_out
+            .push(format!("{id}: its long text, for all of them to fit"));
+    }
+}
+
 fn last(previous: Option<&[u8]>, held: &Held) -> Option<(Directory, Sealed)> {
     let bytes = previous?;
     let keys = serde_json::from_slice::<Index>(bytes).ok()?.keys;
@@ -211,24 +318,35 @@ pub fn signed(
     withdrawn: &[Withdrawn],
     previous: Option<&[u8]>,
     published: &[Published],
+    repository: &str,
     held: &Held,
     signer: &Signer,
-) -> Result<Option<Vec<u8>>, String> {
+) -> Result<Option<Signed>, String> {
     let last = last(previous, held);
     loop {
+        let abouts = written(offered)?;
+        let print = abouts.as_deref().map(sha256);
         if let Some((one, keys)) = &last
             && one.entries == offered.entries
+            && one.abouts.as_ref().map(|one| &one.sha256) == print.as_ref()
             && one.withdrawn == withdrawn
             && *keys == held.list
         {
             return Ok(None);
         }
+        let issued = last
+            .as_ref()
+            .map_or(held.now, |(one, _)| held.now.max(one.issued + 1));
+        let named = abouts.as_ref().zip(print).map(|(bytes, sha256)| Named {
+            url: address_of_abouts(repository, issued),
+            sha256,
+            size: bytes.len() as u64,
+        });
         let directory = Directory {
-            issued: last
-                .as_ref()
-                .map_or(held.now, |(one, _)| held.now.max(one.issued + 1)),
+            issued,
             entries: offered.entries.clone(),
             withdrawn: withdrawn.to_vec(),
+            abouts: named,
         };
         let body =
             to_sign(held.community()?, &directory).ok_or("the index could not be written")?;
@@ -237,19 +355,38 @@ pub fn signed(
             directory: signer.sealed(body)?,
         };
         let bytes = serde_json::to_vec(&index).map_err(|e| e.to_string())?;
+        if bytes.len() > directory::MOST_BYTES {
+            fewer(offered)?;
+            continue;
+        }
         let gone = unshown(&bytes, &directory, held)?;
         if gone.is_empty() {
             if read(&bytes, published, held)? != directory {
                 return Err("the app would not show all of it".into());
             }
-            return Ok(Some(bytes));
+            if !shows(&directory, abouts.as_deref(), &offered.abouts) {
+                return Err("the app would not read the long texts".into());
+            }
+            return Ok(Some(Signed {
+                directory: bytes,
+                abouts,
+            }));
         }
         offered.entries.retain(|one| !gone.contains(&one.id));
+        offered.abouts.retain(|id, _| !gone.contains(id));
         offered.left_out.extend(
             gone.iter()
                 .map(|id| format!("{id}: the app would not show it")),
         );
     }
+}
+
+fn shows(directory: &Directory, bytes: Option<&[u8]>, each: &BTreeMap<String, About>) -> bool {
+    let (Some(named), Some(bytes)) = (&directory.abouts, bytes) else {
+        return each.is_empty();
+    };
+    Abouts::read(bytes, named)
+        .is_some_and(|read| each.keys().all(|id| read.of(id, FALLBACK).is_some()))
 }
 
 pub fn read(bytes: &[u8], published: &[Published], held: &Held) -> Result<Directory, String> {

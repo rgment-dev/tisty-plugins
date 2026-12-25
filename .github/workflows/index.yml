@@ -47,8 +47,9 @@ jobs:
           mkdir packages
           node scripts/releases.mjs >tags
           while read -r tag; do
-            gh release download "$tag" --dir packages --pattern '*.zip' --pattern '*.zip.seal.json'
+            gh release download "$tag" --dir packages --pattern '*.zip' --pattern '*.zip.seal.json' --pattern '*.signed-*.json'
           done <tags
+          node scripts/listed.mjs packages
           last=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
             --jq '.[] | select(.draft | not) | .tag_name | select(test("^directory-[0-9]+$"))' | sort -V | tail -1)
           if [ -n "$last" ]; then gh release download "$last" --dir last --pattern directory.json; fi
@@ -59,13 +60,15 @@ jobs:
         run: |
           args=(--keys main/crates/tisty-plugin/keys --repository "$GITHUB_REPOSITORY" --withdrawn withdrawn.json)
           [ -f last/directory.json ] && args+=(--previous last/directory.json)
-          target/release/tisty-directory index packages directory.json "${args[@]}"
+          target/release/tisty-directory index packages directory.json abouts.json "${args[@]}"
           if [ -f directory.json ]; then echo signed=true >>"$GITHUB_OUTPUT"; fi
       - if: steps.sign.outputs.signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: directory
-          path: directory.json
+          path: |
+            directory.json
+            abouts.json
           if-no-files-found: error
           retention-days: 7
 
@@ -91,7 +94,7 @@ jobs:
         run: |
           issued=$(jq -r '.directory.body | fromjson | .said.issued' directory/directory.json)
           target=$(node scripts/target.mjs)
-          gh release create "directory-$issued" directory/directory.json --target "$target" --title "Index $issued" --latest \
+          gh release create "directory-$issued" directory/*.json --target "$target" --title "Index $issued" --latest \
             --notes 'The signed index Tisty reads. Each plugin has a release of its own.'
       - run: |
           node scripts/releases.mjs --withdrawn >withdrawn.tags

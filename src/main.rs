@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jiff::Timestamp;
-use tisty_directory::index::Published;
+use tisty_directory::index::{Listed, Published};
 use tisty_directory::key::{self, Signer};
 use tisty_directory::keys::{self, Change, Held};
 use tisty_directory::sign::{Approved, Checked, sealed};
@@ -11,7 +11,7 @@ use tisty_plugin::directory::seal_of;
 
 const USAGE: &str = "tisty-directory pack <folder> <out.zip>
 tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved | --official]
-tisty-directory index <folder of zips and seals> <out.json> --keys <folder> --repository <owner/name> --withdrawn <file> [--previous <file>]
+tisty-directory index <folder of zips, seals and what is listed of each> <directory.json> <abouts.json> --keys <folder> --repository <owner/name> --withdrawn <file> [--previous <file>]
 tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
 
 On the maker's own computer, away from any server:
@@ -85,11 +85,17 @@ fn published(folder: &str) -> Result<Vec<Published>, String> {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
+            listed: listed(&zip),
             zip: read(&zip)?,
             seal,
         });
     }
     Ok(all)
+}
+
+fn listed(zip: &Path) -> Option<Listed> {
+    let said = std::fs::read(format!("{}.listed.json", zip.display())).ok()?;
+    serde_json::from_slice(&said).ok()
 }
 
 fn pack(said: Said) -> Result<String, String> {
@@ -125,7 +131,7 @@ fn indexed(mut said: Said) -> Result<String, String> {
     let repository = said.needed("--repository")?;
     let withdrawn = index::withdrawals(&read(said.needed("--withdrawn")?)?)?;
     let previous = said.option("--previous")?.map(read).transpose()?;
-    let [folder, out] = said.rest()?;
+    let [folder, out, abouts] = said.rest()?;
     let packages = published(&folder)?;
     let mut offered = index::offered(&packages, &withdrawn, &repository, &held);
     let signed = index::signed(
@@ -133,6 +139,7 @@ fn indexed(mut said: Said) -> Result<String, String> {
         &withdrawn,
         previous.as_deref(),
         &packages,
+        &repository,
         &held,
         &Signer::from_env()?,
     );
@@ -140,8 +147,11 @@ fn indexed(mut said: Said) -> Result<String, String> {
         eprintln!("::warning::left out of the index: {one}");
     }
     match signed? {
-        Some(bytes) => {
-            write(&out, &bytes)?;
+        Some(signed) => {
+            write(&out, &signed.directory)?;
+            if let Some(said) = signed.abouts {
+                write(&abouts, &said)?;
+            }
             Ok(format!("signed, with {} plugins", offered.entries.len()))
         }
         None => Ok("unchanged".into()),
