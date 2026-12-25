@@ -35,6 +35,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test "scripts/*.test.mjs"
         env:
           TISTY: tisty
@@ -43,6 +44,7 @@ jobs:
     needs: tools
     uses: ./.github/workflows/check.yml
     with:
+      change: first
       repository: rgment-dev/Tisty
       repository-id: ""
       commit: ${{ needs.tools.outputs.tisty }}

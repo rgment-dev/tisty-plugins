@@ -10,7 +10,7 @@ use tisty_directory::{index, package};
 use tisty_plugin::directory::seal_of;
 
 const USAGE: &str = "tisty-directory pack <folder> <out.zip>
-tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved | --official]
+tisty-directory seal <package.zip> <out.seal.json> --keys <folder> --sha256 <hex> --manifest <file> [--approved | --approved-before | --official]
 tisty-directory index <folder of zips, seals and what is listed of each> <directory.json> <abouts.json> --keys <folder> --repository <owner/name> --withdrawn <file> [--previous <file>]
 tisty-directory open <directory.json> <folder of zips and seals> --keys <folder>
 
@@ -109,12 +109,14 @@ fn seal(mut said: Said) -> Result<String, String> {
     let held = held(&mut said)?;
     let sha256 = said.needed("--sha256")?;
     let manifest = read(said.needed("--manifest")?)?;
-    let approved = match (said.flag("--approved"), said.flag("--official")) {
-        (false, false) => None,
-        (true, false) => Some(Approved::ByModerator),
-        (false, true) => Some(Approved::ByOwner),
-        (true, true) => return Err(USAGE.into()),
-    };
+    let named = [
+        ("--approved", Approved::ByModerator),
+        ("--approved-before", Approved::Before),
+        ("--official", Approved::ByOwner),
+    ];
+    let approved = named
+        .into_iter()
+        .find_map(|(flag, by)| said.flag(flag).then_some(by));
     let [package, out] = said.rest()?;
     let checked = Checked {
         sha256: &sha256,

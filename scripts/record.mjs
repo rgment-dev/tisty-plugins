@@ -9,7 +9,7 @@ const [mode, ...paths] = process.argv.slice(2);
 function written([facts, approval, report, seal, out]) {
   const env = process.env;
   const { id, version, sha256, size, print, class: riskiest } = json(facts);
-  const { proposal, approvals } = json(approval);
+  const { proposal, moderator, before, pull, risks, notices, approvals } = json(approval);
   const said = {
     v: 1,
     id,
@@ -29,6 +29,11 @@ function written([facts, approval, report, seal, out]) {
     rules: { tisty: rules(), here: env.GITHUB_SHA },
     checks: json(report).checks,
     proposal,
+    moderator,
+    before,
+    pull,
+    risks,
+    notices,
     approvals,
     run: Number(env.GITHUB_RUN_ID),
     attempt: Number(env.GITHUB_RUN_ATTEMPT),

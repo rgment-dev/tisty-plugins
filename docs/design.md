@@ -9,19 +9,27 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 | Script | What it does |
 | :-- | :-- |
-| `proposals.mjs` | Starts a check for each open pull request of Tisty that proposes a plugin and has no answer under today's rules |
+| `proposals.mjs` | Starts the check of the next open pull request of Tisty that proposes a plugin and has no answer under today's rules. Takes `PULL`, to check one now |
 | `proposal.mjs` | Reads what a pull request proposes, and whether it can be a version at all. Takes `ACCOUNT`, `ID` and `HEAD` |
+| `before.mjs` | Finds the version an update is compared with, and whether its code is still there. Takes `ID` and `VERSION` |
+| `pull.mjs <out>` | Leaves in a file what the pull request says of itself. Takes `PULL` and `HEAD` |
 | `result.mjs <report.json>` | Tells what a proposal came to, on the branch `results`, which `kept.mjs` writes |
 | `watch.mjs <tisty>` | Starts a run for each version `main` of Tisty names that has none |
+| `moderator.mjs` | Says why a moderator has to approve a version |
 | `resolve.mjs <tisty>` | Finds where the version of a run comes from. Takes `ID`, `VERSION`, `COMMIT` and `AGAIN` |
 | `same.sh <manifest.json> <sha256>` | Holds the author's manifest to the one proposed |
 | `lay.sh <source> <work>` | Lays a plugin where it builds, with nothing built elsewhere |
 | `build.sh <tisty> <work> <package.tar>` | Builds it in a container |
 | `alike.sh <package.tar> <package.tar>` | Tells whether two builds left the same package |
+| `sdk.mjs` | Holds the author's `sdk/` to the one Tisty published |
 | `deps.mjs` | Reads what an install brings, before and after it |
 | `judge.sh <tisty> <source> <package.tar> <out> [--official]` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
 | `vulnerabilities.sh <package-lock.json>` | Has OSV-Scanner read it |
 | `ran.mjs` | Asks GitHub what ran on its commit in its own repository, and how it ended. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
+| `code.mjs`, `risks.mjs` | Read its source, by fixed rules and with DeepSeek. [source.md](source.md) says how |
+| `answers.mjs` | Shows who has to approve a version whether it was stopped, and where its private case is |
+| `cases.mjs answered \| waiting` | Keeps in the private repository what was answered, and the case of what was stopped |
+| `stops.mjs` | Keeps on `results` which plugin is stopped, and at which commit |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
@@ -79,8 +87,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 - The run waits for days if need be. So what was merged, whose the repository is and
   the package's fingerprint are looked at after the approval and not before.
 - What signs with no one waiting, the index and the plugins of others, is in another
-  environment. Each secret is named after its key, as everywhere else it is kept, so
-  the job asks for the officials' and takes the community's when there is none.
+  environment. Each secret is named after its key, as everywhere else it is kept.
 - They go in the index like any other, but only while the list names a key of the
   officials: the community's signs with no one waiting, so it does not vouch for them.
 - A Tisty that takes its own ids out of an index would read back another than the one
@@ -119,12 +126,71 @@ Each step of a workflow is a script, so it also runs outside of one.
 - CodeQL stops a plugin from CVSS 7, which is where it says high. In a pull request it
   would tell only of the lines it changes, so that is turned off: the trial has to see
   what a plugin would.
-- The pull requests are read from the oldest, ten at most of each author, and one
-  check of each author starts at a time and ten in a day. The free key of VirusTotal is
-  for everyone, and so are the questions GitHub answers in an hour. The account of
-  Tisty's own plugins is not held to it.
+- One proposal is checked at a time, and each author has ten checks in a day. The free
+  key of VirusTotal is for everyone, and so are the questions GitHub answers in an hour.
+  GitHub's `concurrency` keeps one waiting and drops the rest, so the queue is the list
+  of pull requests: each round starts the next one only if none is running.
+- Of each author the ten oldest pull requests are read. The account of Tisty's own
+  plugins is not held to that, since most of what it has open there is no plugin.
+- A label counts by who put it, and GitHub says it by the number of the account. It lets
+  a check start and approves nothing, so who proposes may put it if they are a moderator.
+- It counts while the pull request proposes the same id, from the same repository and
+  account, as when it was put. Tisty writes that in a comment of the pull request at that
+  moment, and only one of the account of GitHub Actions, by its number, counts. The words
+  are those of `scripts/community.mjs` of Tisty: change them in both.
+- The author's `sdk/` is held to the one of the pinned Tisty, or to the one Tisty tagged
+  with the version it says it is, so a new one does not stop who has yet to bring it. Once
+  merged, the one of the Tisty that judged it counts too, or a version could be stuck. A
+  hidden file there is refused, since the list of Tisty's own check passes over them.
+- npm installs from the address in a lockfile, whatever version is written beside it, and
+  OSV-Scanner believes the version. So the name and version of each package installed are
+  held to those the lockfile says.
 - A refusal of a proposal at its `source` may rest on something outside the pull
   request, such as a commit not pushed yet, so it is looked at again.
+
+### The risks in the source
+
+- What it looks for, what it answers and why it stops a version are private, in
+  `tisty-plugins-review`, or an author could try against the same review until it passed.
+  Here `orders.commit` says which orders it reads. They are taken out of `main`, since git
+  tells in the log the title of a commit it checks out by its hash.
+- What a job of a public repository prints, leaves for the next or uploads is public. So
+  the job that asks also delivers the answer, and only a fixed phrase leaves it. It runs
+  nothing of the author's.
+- A deploy key that writes also reads, and there is none that only writes. So there are
+  two, and the step that asks is given neither.
+- The answer and its case go in one commit, so neither is kept without the other. If they
+  can't be delivered, the job fails and the version was not read. Why it did not answer is
+  delivered too, though the job fails then.
+- How long that job took is public, and may tell how much was asked.
+- Once a plugin is stopped, a new commit of its author waits for the label again, and the
+  label has to be of that very commit. It is held by plugin and repository, and until that
+  version is published or a later reading finds nothing.
+- An update from another repository or account than the one in Tisty waits for the label
+  too: anyone can propose one.
+- An update is read next to the last version published here that was not withdrawn: what
+  a withdrawn one already had would not come out as a change. With none lower, it is the
+  highest: an id that comes back with a lower number is not new.
+- Its code is the one its signature names, in the record on the branch `results`, and its
+  repository is found by its number. If either is not there any more, or every version was
+  withdrawn, it says `lost`, and a moderator looks. Anything else that fails stops the
+  run, so it never passes for new.
+- Only the proposal decides what a version is compared with. Once merged it takes the
+  same, or an old one could not be sealed again after a newer one came out. While it is
+  open, another version published or withdrawn has it read again.
+- The text of the pull request is anyone's, so it goes in a file and never through an
+  output or a variable. It is read once, or two readings could tell two texts. Editing it
+  later has nothing read again: what is published comes from the commit, and each reading
+  costs money. Its hash is in the result and in the record.
+- It is asked last, and only of what passed the rest, since each answer costs money.
+- A risk ends as `passed`, since a person decides. So what is left has to say whether a
+  moderator is needed: with no word of it, or none found and no answer to show for it, it
+  counts as not run.
+- It is asked of a proposal and not again once merged: another answer then would stop a
+  version that a moderator already saw. The one kept is of the same commit.
+- What the fixed rules find and does not stop a plugin is told in public.
+- The signer compares what the result says with what the run showed, so a yes is for what
+  was read.
 
 ### The checks of the author
 
@@ -154,8 +220,16 @@ Each step of a workflow is a script, so it also runs outside of one.
 - It takes only the package with the fingerprint that was checked, and judges it
   as an install would, on each system it names. The same files always make the
   same bytes: sorted, with no date.
-- A result on the branch `results` never lets a version through. It can only stop
-  one that comes out other than it was told.
+- Why a moderator has to approve is told in the result, for Tisty to ask for it, and
+  worked out again before signing from what was merged. Whether a permission is new is
+  decided as `Grant::covers` of Tisty does when it updates one.
+- Who proposed the last version is who opened its pull request, and not the author of its
+  commit, which GitHub takes from an address anyone can write.
+- An update that asks for the risky permissions it already had is sealed as listed and
+  not as reviewed, since nobody looked at it. A critical one is never sealed like that.
+- A result on the branch `results` never lets a version through: everything it tells is
+  looked at again, and it can only stop one that comes out otherwise. The risks are the
+  exception, since they are not asked twice.
 - A result is of one manifest, commit, repository and account, and says all four in its
   name. Another pull request may still propose the very same, so a proposal refused at
   its `source` takes no place of one that passed by the same rules, unless that version
@@ -164,7 +238,7 @@ Each step of a workflow is a script, so it also runs outside of one.
   A key with no password closes before reading one.
 - `--revoke community` and `--revoke officials` take back the key the list in force
   names, whose file may be long gone.
-- With no key of the officials in the list, the one of the community seals them.
+- Which key seals an id says Tisty, in `Keys::for_id`, and neither answers for the other.
 - A later day would make the key of the officials last more than its year, so it asks
   for a new one too.
 

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,10 +8,13 @@ const CHECKS = {
   rules: "Tisty's rules: structure, manifest, permissions, licenses and size",
   vulnerabilities: "Known vulnerabilities (OSV-Scanner)",
   code: "Static analysis of its source (CodeQL)",
+  lint: "Its source, by fixed rules (ESLint, SonarJS and our own)",
   antivirus: "Antivirus (VirusTotal)",
   scorecard: "OpenSSF Scorecard of its repository, which informs and never stops it",
   socket: "Socket",
 };
+const SPEAK = new Set(["antivirus", "tested"]);
+const MOST_NOTICES = 100;
 const INFORMS = new Set(["scorecard", "socket"]);
 const CAME = { success: "passed", failure: "failed" };
 const SAID = { passed: "passed", failed: "**failed**", unfinished: "**not run**" };
@@ -23,13 +26,19 @@ export function checked(needs) {
     if (name === "scorecard") {
       return outputs.score ? { verdict: "passed", said: `${outputs.score} of 10` } : { verdict: "unfinished" };
     }
-    if (name === "antivirus" || name === "tested") return { verdict: outputs.verdict || "unfinished", said: outputs.said };
+    if (name === "lint" && outputs.verdict === "passed" && outputs.moderator !== "false") return { verdict: "unfinished" };
+    if (name === "lint" || SPEAK.has(name)) return { verdict: outputs.verdict || "unfinished", said: outputs.said };
     return { verdict: CAME[needs[name]?.result] ?? "unfinished" };
   };
   return Object.entries(CHECKS).map(([name, what]) => {
     const { verdict, said } = came(name);
     return { name, verdict, said: said || "", what };
   });
+}
+
+export function noticed({ found }) {
+  const all = found.filter((one) => !one.stops && one.why !== "quality").map(({ rule, file, line, why }) => ({ rule, file, line, why }));
+  return { count: all.length, first: all.slice(0, MOST_NOTICES) };
 }
 
 export const holding = (checks) => checks.filter((one) => !INFORMS.has(one.name));
@@ -51,7 +60,9 @@ export function report(needs) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const needs = JSON.parse(process.env.NEEDS);
   const { class: riskiest, print, size } = needs.rules?.outputs ?? {};
-  mkdirSync(process.argv[2], { recursive: true });
-  writeFileSync(join(process.argv[2], "report.json"), JSON.stringify({ class: riskiest, print, size, checks: checked(needs) }));
+  const [out, read] = process.argv.slice(2);
+  const notices = read && existsSync(read) ? noticed(JSON.parse(readFileSync(read, "utf8"))) : null;
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "report.json"), JSON.stringify({ class: riskiest, print, size, notices, checks: checked(needs) }));
   console.log(report(needs));
 }

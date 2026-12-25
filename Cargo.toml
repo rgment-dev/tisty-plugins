@@ -13,7 +13,7 @@ unsafe_code = "forbid"
 all = { level = "deny", priority = -1 }
 
 [dependencies]
-tisty-plugin = { git = "https://github.com/rgment-dev/Tisty", rev = "144fde3731bf1348ee6ede787f97f3b161fc9d5e", features = ["officials"] }
+tisty-plugin = { git = "https://github.com/rgment-dev/Tisty", rev = "31d11d948c666549f10682d4073e7c2df8a900ae", features = ["officials"] }
 jiff = "1.0"
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
