@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { asking } from "./asking.mjs";
+import { foreign } from "./sdk.mjs";
 
 const [tisty, source, built] = process.argv.slice(2, 5).map((one) => resolve(one));
 const official = process.argv.slice(5).filter((one) => one === "--official");
@@ -25,6 +26,7 @@ if (!step("it has the structure of a plugin", misplaced(source))) done();
 const json = (name) => JSON.parse(readFileSync(join(source, name), "utf8"));
 const [manifest, npm, lock] = ["manifest.json", "package.json", "package-lock.json"].map(json);
 const id = String(manifest.id);
+step("its sdk/ is as Tisty published it", await foreign(tisty, source, process.env.JUDGED));
 step("manifest.json and package.json say the same", atOdds(manifest, npm));
 step("it takes only what package.json names, under licences that fit, and declares what it bundles", [
   ...unsaid(id, manifest, readdirSync(source), lock),

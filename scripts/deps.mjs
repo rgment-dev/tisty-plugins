@@ -44,6 +44,15 @@ export function needed(npm, installed) {
   return reached;
 }
 
+export function posing(lock, installed) {
+  return Object.entries(lock.packages ?? {}).flatMap(([at, one]) => {
+    const own = at.includes("node_modules/") && !one.link ? installed(at) : null;
+    if (!own) return [];
+    const name = one.name ?? at.slice(at.lastIndexOf("node_modules/") + "node_modules/".length);
+    return own.name === name && own.version === one.version ? [] : [`${at} is ${own.name} ${own.version}, and package-lock.json says ${name} ${one.version}`];
+  });
+}
+
 export function misnamed(npm, lock, installed, licences) {
   const packages = lock.packages ?? {};
   const wrong = [...needed(npm, installed)]
@@ -73,7 +82,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const { LICENCES } = await import(pathToFileURL(join(tisty, "templates/plugin/sdk/deps.mjs")));
     const at = (path) => join(folder, path, "package.json");
-    wrong = misnamed(json(join(folder, "package.json")), lock, (path) => (existsSync(at(path)) ? json(at(path)) : null), LICENCES);
+    const installed = (path) => (existsSync(at(path)) ? json(at(path)) : null);
+    wrong = [...posing(lock, installed), ...misnamed(json(join(folder, "package.json")), lock, installed, LICENCES)];
   }
   for (const one of wrong) console.error(`x  ${one}`);
   process.exitCode = wrong.length > 0 ? 1 : 0;
