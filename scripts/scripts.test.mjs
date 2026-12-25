@@ -696,10 +696,13 @@ test("an id of Tisty's own is built only from the account of officials.json, and
 });
 
 test("the author's manifest has to be the one proposed, byte by byte", onUnix, () => {
-  const at = write(join(scratch, "same"), { "manifest.json": '{"id":"kanban"}', "spaced.json": '{"id": "kanban"}' });
-  const print = createHash("sha256").update('{"id":"kanban"}').digest("hex");
-  const same = (name) => spawnSync("bash", [fileURLToPath(new URL("same.sh", import.meta.url)), join(at, name), print]).status;
-  assert.deepEqual(["manifest.json", "spaced.json", "none.json"].map(same), [0, 1, 1]);
+  const proposed = '{\n"id":"kanban"\n}\n';
+  const at = write(join(scratch, "same"), { "manifest.json": proposed, "spaced.json": proposed.replace(":", ": "), "windows.json": proposed.replaceAll("\n", "\r\n") });
+  const print = createHash("sha256").update(proposed).digest("hex");
+  const same = (name) => spawnSync("bash", [fileURLToPath(new URL("same.sh", import.meta.url)), join(at, name), print], { encoding: "utf8" });
+  assert.deepEqual(["manifest.json", "spaced.json", "none.json", "windows.json"].map((name) => same(name).status), [0, 1, 1, 1]);
+  assert.match(same("windows.json").stdout, /^The manifest\.json .* ends its lines as Windows does/);
+  assert.doesNotMatch(same("spaced.json").stdout, /Windows/);
 });
 
 const HEAD = "b".repeat(40);
