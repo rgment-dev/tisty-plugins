@@ -151,8 +151,11 @@ Each time a version is signed, its release and the branch `results`, in
 
 [`withdrawn.json`](../withdrawn.json) says what was withdrawn, why and when. The
 signed index says so too and stops offering it, its release can no longer be
-downloaded, and the package is kept as a record. Nothing is turned off on a
-computer that already has it.
+downloaded, and the package is kept as a record.
+
+On a computer that already has it, nothing is removed. One withdrawn for
+`security` or for `terms` is paused there the next time the directory is updated,
+and each person decides whether to turn it on again.
 
 ```json
 [
