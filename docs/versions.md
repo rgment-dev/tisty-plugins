@@ -4,10 +4,12 @@ All a version goes through, from its pull request in Tisty to the explorer, and 
 what is left of it. To publish yours, follow the [README](../README.md).
 
 1. **It is checked before it is merged.** The first version of a plugin waits for a
-   moderator to put the label `plugin: run` on its pull request of Tisty; a later one
-   does not. Then it waits its turn: one is checked at a time, from 1:00 to 7:00 of
-   Chile, first those of who had fewer checks that day, and then the oldest. It is built
-   and checked as below, and the result is told in public. Tisty reads it there.
+   moderator to put the label `plugin: run` on its pull request of Tisty. A later one
+   waits for it only if it comes from another repository or account, if who proposes it
+   is neither the owner nor who proposed the last one, or after a stop. Then it waits its
+   turn: one is checked at a time, from 1:00 to 7:00 of Chile, first those of who had
+   fewer checks that day, and then the oldest. It is built and checked as below, and the
+   result is told in public. Tisty reads it there.
 2. **It is found.** Every hour this repository reads `main` of Tisty and starts
    a run for each version that has none.
 3. **It is built** from the exact commit the manifest names, in a container that
