@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { caseAt } from "./cases.mjs";
-import { told } from "./proposed.mjs";
+import { lastMerged } from "./moderator.mjs";
+import { toldOnceMerged } from "./proposed.mjs";
 import { plain } from "./source.mjs";
 import { askedOnce, TISTY } from "./wanted.mjs";
 
@@ -39,8 +40,9 @@ function judgedBy({ tisty }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { ID: id, MANIFEST: manifest, COMMIT: commit, REPOSITORY_ID: repositoryId, ACCOUNT_ID: accountId } = process.env;
-  const last = told({ id, manifest, commit, repositoryId, accountId });
+  const { ACCOUNT: account, ID: id, MANIFEST: manifest, COMMIT: commit, REPOSITORY_ID: repositoryId, ACCOUNT_ID: accountId } = process.env;
+  const pull = lastMerged({ account, id }, "main");
+  const last = pull && toldOnceMerged({ id, manifest, commit, repositoryId, accountId }, pull);
   if (!last?.risks || !last.notices || last.before === undefined) throw new Error(`nothing says ${id} was read for risks before it was merged`);
   const said = summary(last);
   console.log(said);

@@ -1,5 +1,5 @@
 name: Check a proposal
-run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }} ${{ inputs.author }}
+run-name: ${{ inputs.id }} ${{ inputs.head }} ${{ inputs.tisty }} ${{ inputs.author }} ${{ inputs.pull }}
 
 on:
   workflow_dispatch:
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: proposal-${{ inputs.id }}-${{ inputs.head }}
+  group: proposal-${{ inputs.id }}-${{ inputs.head }}-${{ inputs.pull }}
 
 jobs:
   resolve:

@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { WHAT, weighed } from "./answers.mjs";
 import { keep } from "./kept.mjs";
 import { lastBy, manifestAt, reasons } from "./moderator.mjs";
-import { resultAt, rules, told } from "./proposed.mjs";
+import { proposed, resultAt, rules, told } from "./proposed.mjs";
 import { together } from "./report.mjs";
 import { stopping } from "./stops.mjs";
-import { isWithdrawn, withdrawals } from "./wanted.mjs";
+import { askedOnce, isWithdrawn, TISTY, withdrawals } from "./wanted.mjs";
 
 const { ID: id, VERSION: version, COMMIT: commit, MANIFEST: manifest, OWNER: owner, VERDICT, SAID, RUN: run, REPOSITORY_ID, ACCOUNT_ID, ACCOUNT: account, HEAD, AUTHOR, BEFORE, BEFORE_VERSION, BEFORE_COMMIT, PULL: pull, PULL_PRINT } = process.env;
 
@@ -29,6 +29,7 @@ const result = {
   commit,
   repositoryId: Number(REPOSITORY_ID),
   accountId: Number(ACCOUNT_ID),
+  proposal: Number(pull),
   tisty: rules(),
   before: BEFORE === "first" ? null : BEFORE ? { version: BEFORE_VERSION, commit: BEFORE_COMMIT, lost: BEFORE !== "before" } : undefined,
   pull: PULL_PRINT || null,
@@ -45,12 +46,22 @@ const result = {
   at: new Date().toISOString(),
 };
 
-const last = VERDICT ? told(result) : null;
-if (last?.verdict === "passed" && last.tisty === result.tisty && !isWithdrawn(result, withdrawals())) {
+function isMerged() {
+  if (!manifestAt({ account, id }, "main")) return false;
+  const main = askedOnce("commits/main", ".sha", TISTY)[0];
+  return resultAt({ ...proposed({ account, id }, main), proposal: result.proposal }) === resultAt(result);
+}
+
+const last = told(result);
+if (last?.verdict === "passed" && isMerged()) {
+  console.log("it passed and is in main of Tisty, and that stands");
+  process.exit(0);
+}
+if (VERDICT && last?.verdict === "passed" && last.tisty === result.tisty && !isWithdrawn(result, withdrawals())) {
   console.log(`it passed by the same rules, and that stands: ${SAID}`);
   process.exit(0);
 }
 
-stopping(result, { head: HEAD, pull: Number(pull) });
+stopping(result, { account, head: HEAD, author: Number(AUTHOR) });
 keep(resultAt(result), `${JSON.stringify(result, null, 2)}\n`, `chore(results): ${id} ${version} ${result.verdict}`);
 console.log(JSON.stringify(result, null, 2));

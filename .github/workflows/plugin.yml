@@ -103,6 +103,7 @@ jobs:
           persist-credentials: false
       - id: show
         env:
+          ACCOUNT: ${{ needs.resolve.outputs.account }}
           ID: ${{ inputs.id }}
           COMMIT: ${{ inputs.commit }}
           MANIFEST: ${{ needs.resolve.outputs.manifest }}

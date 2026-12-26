@@ -32,9 +32,13 @@ export function merging(sha) {
   return number ? { number, head, author } : null;
 }
 
-export function lastBy(one, ref) {
+export function lastMerged(one, ref) {
   const sha = askedOnce(`commits?sha=${ref}&path=${folderOf(one)}&per_page=1`, ".[0].sha // empty", TISTY)[0];
-  const author = sha && merging(sha)?.author;
+  return sha ? merging(sha) : null;
+}
+
+export function lastBy(one, ref) {
+  const author = lastMerged(one, ref)?.author;
   return author ? Number(author) : null;
 }
 
