@@ -96,8 +96,8 @@ code, on Windows and macOS. They run in the author's own repository, by the
 If something is missing, the version waits, and its result says what. Nothing of a
 release of the author's is taken: the package is built here, from that commit.
 
-An author can change their own workflow, so this is taken on trust. It replaces none
-of the checks made here.
+That `check.yml` has to be the one of Tisty's template, where only the version of an
+action may change. It replaces none of the checks made here.
 
 The checks look for known problems and can miss others. They do not mean that
 Tisty endorses a plugin: its author answers for it.

@@ -17,7 +17,7 @@ import { asksMore, lastBy, merging, reasons } from "./moderator.mjs";
 import { compared, proposing, resultAt, rules } from "./proposed.mjs";
 import { awaited, judged, ran } from "./ran.mjs";
 import { checked, noticed, report, together } from "./report.mjs";
-import { foreign } from "./sdk.mjs";
+import { foreign, unlikeCheck, unlikeFlow } from "./sdk.mjs";
 import { isWithdrawn, ofTag, tagged, tagOf, unmatched, wanted } from "./wanted.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "tisty-plugins-"));
@@ -543,17 +543,21 @@ const remote = (name, tag) => {
 };
 
 const withTisty = { skip: !TISTY && "TISTY names no checkout of Tisty" };
-const SDK = "npm/create-plugin/template/sdk";
+const TEMPLATE = "npm/create-plugin/template";
+const SDK = `${TEMPLATE}/sdk`;
+const FLOW = ".github/workflows/check.yml";
 const kit = (name) => {
   const at = join(scratch, name);
   cpSync(join(TISTY, SDK), join(at, "tisty", SDK), { recursive: true });
   cpSync(join(TISTY, SDK), join(at, "source/sdk"), { recursive: true });
+  for (const template of [join(at, "tisty", TEMPLATE), join(at, "source")]) cpSync(join(TISTY, TEMPLATE, FLOW), join(template, FLOW));
   git(join(at, "tisty"), "init", "-q");
   const theirs = join(at, "remote/rgment-dev/Tisty.git");
   mkdirSync(theirs, { recursive: true });
   git(theirs, "init", "-q");
   const publish = (tag, files) => {
     cpSync(join(TISTY, SDK), join(theirs, SDK), { recursive: true });
+    cpSync(join(TISTY, TEMPLATE, FLOW), join(theirs, TEMPLATE, FLOW));
     write(join(theirs, SDK), files);
     git(theirs, "add", ".");
     git(theirs, "commit", "-qm", tag);
@@ -561,15 +565,23 @@ const kit = (name) => {
     return spawnSync("git", ["-C", theirs, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
   };
   const env = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.file://${join(at, "remote").replaceAll("\\", "/")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/" };
-  const told = async (judged) => {
+  const asked = (how) => async (judged) => {
     Object.assign(process.env, env);
     try {
-      return await foreign(join(at, "tisty"), join(at, "source"), judged);
+      return await how(join(at, "tisty"), join(at, "source"), judged);
     } finally {
       for (const one of Object.keys(env)) delete process.env[one];
     }
   };
-  return { sdk: join(at, "source/sdk"), publish, told };
+  const acting = (repository, tag) => {
+    const theirs = write(join(at, `remote/${repository}.git`), { "action.yml": tag });
+    git(theirs, "init", "-q");
+    git(theirs, "add", ".");
+    git(theirs, "commit", "-qm", tag);
+    git(theirs, "tag", "-a", "-m", tag, tag);
+    return git(theirs, "rev-parse", "HEAD");
+  };
+  return { sdk: join(at, "source/sdk"), flow: join(at, "source", FLOW), publish, acting, told: asked(foreign), flowTold: asked(unlikeFlow) };
 };
 const notAs = (name) => `sdk/${name} is not as Tisty published it: run npm run update`;
 
@@ -656,6 +668,88 @@ test("once merged, an sdk/ as the Tisty that judged it had it passes too", withT
   assert.deepEqual(await told(judged), []);
   writeFileSync(join(sdk, "look.css"), "a { color: blue }\n");
   assert.deepEqual(await told(judged), [notAs("look.css")]);
+});
+
+const edit = (path, change) => writeFileSync(path, change(readFileSync(path, "utf8").replaceAll("\r\n", "\n")));
+const isTold = (said) => {
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^\.github\/workflows\/check\.yml is not as Tisty published it: /);
+};
+
+test("a check.yml as the pinned Tisty has it passes, with either end of line, and none is told", withTisty, async () => {
+  const { flow, flowTold } = kit("flow-same");
+  assert.deepEqual(await flowTold(), []);
+  edit(flow, (text) => text);
+  assert.deepEqual(await flowTold(), []);
+  edit(flow, (text) => text.replaceAll("\n", "\r\n"));
+  assert.deepEqual(await flowTold(), []);
+  rmSync(flow);
+  const pinned = readFileSync(here("tisty.commit"), "utf8").trim();
+  assert.deepEqual(await flowTold(), [`${FLOW} is missing: take https://github.com/rgment-dev/Tisty/blob/${pinned}/${TEMPLATE}/${FLOW}`]);
+});
+
+test("only the version of an action may change in a check.yml, with the commit of its tag", withTisty, async () => {
+  const { flow, flowTold, acting } = kit("flow-bumped");
+  const template = readFileSync(flow, "utf8");
+  const node = acting("actions/setup-node", "v99.1.0");
+  const scanner = acting("google/osv-scanner-action", "v99.2.0");
+  const using = async (action, rest) => {
+    writeFileSync(flow, template);
+    edit(flow, (text) => text.replace(new RegExp(`(uses: ${action})@.*`), `$1${rest}`));
+    assert.notEqual(readFileSync(flow, "utf8"), template.replaceAll("\r\n", "\n"));
+    return flowTold();
+  };
+  assert.deepEqual(await using("actions/setup-node", `@${node} # v99.1.0`), []);
+  assert.deepEqual(await using("google/osv-scanner-action/osv-scanner-action", `@${scanner} # v99.2.0`), []);
+  for (const rest of [`@${"a".repeat(40)} # v99.1.0`, `@${node} # v99.1.1`, `@${node}`, "@v99.1.0", `@${node.slice(0, 7)} # v99.1.0`, `@${node} # v99.1.0 `, `/other@${node} # v99.1.0`]) {
+    isTold(await using("actions/setup-node", rest));
+  }
+  writeFileSync(flow, template);
+  edit(flow, (text) => text.replace(/uses: actions\/checkout@.*/, `uses: actions/setup-node@${node} # v99.1.0`));
+  isTold(await flowTold());
+});
+
+test("a step of check.yml that was changed, added or taken out is told", withTisty, async () => {
+  const { flow, flowTold } = kit("flow-changed");
+  const template = readFileSync(flow, "utf8");
+  for (const change of [
+    (text) => text.replace("run: npm run check", "run: npm run types"),
+    (text) => text.replace("      - run: npm run check\n", ""),
+    (text) => text.replace("      - run: npm run check\n", "      - run: npm run check\n      - run: npm run more\n"),
+    (text) => text.replace("macos-latest", "ubuntu-latest"),
+    (text) => `${text}# more\n`,
+  ]) {
+    writeFileSync(flow, template);
+    edit(flow, change);
+    isTold(await flowTold());
+  }
+});
+
+test("a check.yml as the Tisty that judged it had it, or as the version of its sdk/ came with, passes too", withTisty, async () => {
+  const { sdk, flow, flowTold, publish } = kit("flow-published");
+  const { api } = JSON.parse(readFileSync(join(sdk, "rules.json"), "utf8"));
+  const older = readFileSync(flow, "utf8").replace("timeout-minutes: 15", "timeout-minutes: 10");
+  writeFileSync(flow, older);
+  isTold(await flowTold());
+  const judged = publish("unrelated", { [`../${FLOW}`]: older });
+  isTold(await flowTold());
+  assert.deepEqual(await flowTold(judged), []);
+  publish(`plugin-api-v${api}`, { [`../${FLOW}`]: older, "look.css": "a {}\n" });
+  assert.deepEqual(await flowTold(), []);
+});
+
+test("npm run check has to run Tisty's check, and only Tisty's own plugins say they are official", () => {
+  const told = (scripts, { files = [], official } = {}) => unlikeCheck({ scripts }, files, official);
+  const wrong = ['the check script of package.json is not "node sdk/check.mjs": write it so'];
+  const [own, theirs] = ["node sdk/check.mjs", "node sdk/check.mjs --official"];
+  assert.deepEqual(told({ check: own, types: "tsc -p ." }, { files: ["sdk", "package.json", "package-lock.json", "src"] }), []);
+  assert.deepEqual(told({ check: theirs }, { official: true }), []);
+  assert.deepEqual(told({ check: theirs }), wrong);
+  for (const check of ["exit 0", `${own} || exit 0`, `${own} ../other`, ` ${own}`, undefined]) assert.deepEqual(told({ check }, { official: true }), wrong);
+  assert.deepEqual(unlikeCheck({}, []), wrong);
+  assert.deepEqual(told({ check: own, precheck: "a", postcheck: "b" }), ["precheck", "postcheck"].map((name) => `package.json has a ${name} script, which runs beside check: take it out`));
+  assert.deepEqual(told({ check: own }, { files: ["node_modules"] }), ["the repository has node_modules, which npm ci makes: take it out"]);
+  assert.deepEqual(told({ check: own }, { files: ["sdk", "SDK"] }), ["the repository has SDK, which Windows and macOS take for sdk: take it out"]);
 });
 
 test("a run builds only what main of Tisty names, from its author's own tag, once", onUnix, () => {
