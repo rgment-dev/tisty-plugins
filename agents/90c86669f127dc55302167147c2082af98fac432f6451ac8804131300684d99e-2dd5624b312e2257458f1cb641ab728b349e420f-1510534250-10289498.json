@@ -1,0 +1,175 @@
+{
+  "v": 1,
+  "id": "agents",
+  "version": "0.5.10",
+  "manifest": "90c86669f127dc55302167147c2082af98fac432f6451ac8804131300684d99e",
+  "commit": "2dd5624b312e2257458f1cb641ab728b349e420f",
+  "repositoryId": 1510534250,
+  "accountId": 10289498,
+  "tisty": "7174490b84b48ce3378c58fece2f3e94d650446c",
+  "before": null,
+  "pull": "2423cdd9ce172844a61a65ed5b7ce2c4fe36efb8b9dddc1cb161326c2768de4c",
+  "verdict": "passed",
+  "owner": "new",
+  "class": "critical",
+  "moderator": [
+    "permission",
+    "risk"
+  ],
+  "risks": {
+    "moderator": true,
+    "said": "stopped, a person looks at it",
+    "print": "ccb7fe153e29c99c67b7f2f08396536479ee9508f91830a76222c2466d787f60",
+    "orders": "e77897e712c8bef36f8c84fb5a5390b9113eafb6",
+    "case": "https://github.com/rgment-dev/tisty-plugins-review/issues?q=in%3Atitle%20%22agents%200.5.10%22"
+  },
+  "notices": {
+    "count": 9,
+    "first": [
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/skill-head.ts",
+        "line": 17,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/ui/saying/meter.ts",
+        "line": 87,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/ui/saying/meter.ts",
+        "line": 90,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/en.ts",
+        "line": 181,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/en.ts",
+        "line": 363,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/es.ts",
+        "line": 182,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/es.ts",
+        "line": 365,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/fr.ts",
+        "line": 184,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/fr.ts",
+        "line": 370,
+        "why": "what may be a password or a secret written in the code"
+      }
+    ]
+  },
+  "print": "8b57a04519f9cd38a6513dcae79e945b4d98e2536128b6f2d9047a8e4f29e402",
+  "size": 61966,
+  "checks": [
+    {
+      "name": "source",
+      "verdict": "passed",
+      "said": "",
+      "what": "The version is new, and its tag in the author's repository names the commit",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-agents/actions/runs/51872831547",
+      "what": "The checks of its own repository on that commit, its tests among them",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "code",
+      "verdict": "passed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 15 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 60 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    },
+    {
+      "name": "risks",
+      "verdict": "passed",
+      "said": "stopped, a person looks at it",
+      "what": "Its source and what it says of itself, by an automatic check, for a person to decide",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783"
+    }
+  ],
+  "run": "https://github.com/rgment-dev/tisty-plugins/actions/runs/51883715783",
+  "at": "2026-12-26T02:33:13.597Z"
+}
