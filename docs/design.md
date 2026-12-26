@@ -32,6 +32,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `cases.mjs answered \| waiting` | Keeps in the private repository what was answered, and the case of what was stopped |
 | `stops.mjs` | Keeps on `results` which plugin is stopped, and at which commit |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
+| `review.mjs fetch \| read <folder>` | Brings what the index offers today, and has each version read again |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
 | `report.mjs <out>` | Tells what each check came to. Takes `NEEDS` |
 | `held.mjs` | Tells whether its rules hold `main`. The index is signed only then |
@@ -137,6 +138,18 @@ Each step of a workflow is a script, so it also runs outside of one.
   `package.json`.
 - It is run again when a version is sealed, with the Tisty pinned then. A simulator that
   grows stricter could stop one that was merged: see it before moving `tisty.commit`.
+
+### What is published
+
+- What is known changes after a version is published, so each week every version the
+  signed index offers is read again by the antivirus, and its lockfile, at the commit its
+  record names, by OSV-Scanner.
+- It withdraws nothing and has no token that writes: it fails and names the plugin and the
+  version, and the owner decides. What could not be read fails too, and is never told as
+  read. Only with no index published, or an empty one, there is nothing to say.
+- One key of VirusTotal serves this and the proposals, so it reads one version after
+  another, and on a day and hour the queue of proposals does not run. Each takes a few
+  minutes: past five hours, what is left is told as not read.
 
 ### Checking
 
