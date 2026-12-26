@@ -16,8 +16,8 @@ docker pull -q "$image" >/dev/null
   sleep 300 &
   trap 'kill $! 2>/dev/null' TERM
   wait $!
-  docker kill "$name" >/dev/null 2>&1
-) &
+  docker kill "$name"
+) >/dev/null 2>&1 &
 watch=$!
 
 set +e
