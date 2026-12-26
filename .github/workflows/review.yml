@@ -1,0 +1,49 @@
+name: Weekly review
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 13 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/review.mjs fetch "$RUNNER_TEMP/review"
+      - if: steps.fetch.outputs.offered == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgment-dev/Tisty
+          ref: main
+          path: main
+          sparse-checkout: crates/tisty-plugin/keys
+          persist-credentials: false
+      - name: Hold what the index offers to its signatures
+        if: steps.fetch.outputs.offered == 'true'
+        run: |
+          cargo build --release --locked
+          target/release/tisty-directory open "$RUNNER_TEMP/review/directory.json" "$RUNNER_TEMP/review/packages" \
+            --keys main/crates/tisty-plugin/keys >"$RUNNER_TEMP/review/offered.json"
+      - if: steps.fetch.outputs.offered == 'true'
+        env:
+          VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
+        run: node scripts/review.mjs read "$RUNNER_TEMP/review"

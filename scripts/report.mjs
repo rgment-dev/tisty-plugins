@@ -6,6 +6,7 @@ const CHECKS = {
   build: "Built from its commit, with no network after installing",
   tested: "The checks of its own repository on that commit, its tests among them",
   rules: "Tisty's rules: structure, manifest, permissions, licenses and size",
+  opens: "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for",
   vulnerabilities: "Known vulnerabilities (OSV-Scanner)",
   code: "Static analysis of its source (CodeQL)",
   lint: "Its source, by fixed rules (ESLint, SonarJS and our own)",
