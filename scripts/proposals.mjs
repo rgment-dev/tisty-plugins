@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { previous, published } from "./before.mjs";
+import { lastBy } from "./moderator.mjs";
 import { OFFICIALS } from "./officials.mjs";
 import { open, owner, proposed, rules, told, unlabelled, warned } from "./proposed.mjs";
 import { ran } from "./ran.mjs";
@@ -80,7 +81,8 @@ function held(asks) {
   if (!pull && settled(last, one)) return "it has its answer";
   const stop = stopOf(one, author);
   const isFirst = !merged.some((one) => one.account === account && one.id === id) || owner(one, "main") !== "same";
-  const unasked = isFirst || stop ? unlabelled(asks, moderators, stop) : "";
+  const isTheirs = () => one.accountId === Number(author) || lastBy(one, "main") === Number(author);
+  const unasked = isFirst || stop || !isTheirs() ? unlabelled(asks, moderators, stop) : "";
   if (unasked && stop && !stop.told.includes(head)) waiting.push({ id, version: stop.version, whose: stop.whose, pull: Number(number), head });
   if (unasked) return unasked;
   if (pull) return "";

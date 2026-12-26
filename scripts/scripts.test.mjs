@@ -1221,7 +1221,7 @@ test("a first version waits for the label a moderator put, and no officials' one
   assert.deepEqual(round("official-unlabelled", { ...offering([1, trusted]), [events(1)]: [] }).started, []);
 });
 
-test("an update needs no label", onUnix, () => {
+test("an update of the owner needs no label", onUnix, () => {
   const answers = { ...offering([1, 55]), [events(1)]: undefined, [TREE]: "ana\nana/plugin-1\n", [contents("source", "main", "ana/plugin-1")]: OWNED };
   assert.deepEqual(round("update-unlabelled", answers).started, [1]);
 });
@@ -1339,12 +1339,31 @@ test("a stop holds until a version of that plugin goes into main, and asks for n
   assert.deepEqual(both("stop-passed-elsewhere", { ...inMain(), ...passed, ...stopped({ main: "0.9.0" }), [events(1)]: [] }).started, []);
 });
 
+const proposedLast = (author) => ({
+  "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/plugin-1&per_page=1": `${LASTLY}\n`,
+  [`GET repos/rgment-dev/Tisty/commits/${LASTLY}/pulls`]: author === null ? "" : `6 ${LASTLY} ${HEAD} ${author}\n`,
+});
+
+test("an update somebody else proposes waits for the label, and one of who proposed the last version does not", onUnix, () => {
+  const update = (name, last, more) => both(name, { ...offering([1, 66]), ...inMain(), ...proposedLast(last), ...more });
+  assert.deepEqual(update("else-last", 66, { [events(1)]: undefined, [comments(1)]: undefined }).started, [1]);
+  for (const last of [55, 77, null]) {
+    const bare = update(`else-bare-${last}`, last, { [events(1)]: [] });
+    assert.deepEqual([bare.started, bare.waiting], [[], null], String(last));
+    assert.deepEqual(update(`else-let-${last}`, last).started, [1], String(last));
+    assert.deepEqual(update(`else-let-before-${last}`, last, { [comments(1)]: [ofOld] }).started, [1], String(last));
+  }
+  const silent = round("else-silent", { ...offering([1, 66]), ...inMain(), [events(1)]: [] });
+  assert.deepEqual(silent.started, []);
+  assert.match(silent.said, /::warning::pull request 1: .*HTTP 404/);
+});
+
 test("a stop holds what its account proposes in any pull request, and one of the owner's holds everybody", onUnix, () => {
   const another = both("stop-another-pull", { ...inMain(), ...stopped({ main: "0.9.0", proposal: 5 }), [events(1)]: [] });
   assert.deepEqual([another.started, another.waiting], [[], [waits(1)]]);
   const quiet = { ...inMain(), [events(1)]: undefined, [comments(1)]: undefined };
   assert.deepEqual(both("stop-of-somebody", { ...quiet, ...stopped({ main: "0.9.0", whose: 66 }) }).started, [1]);
-  const theirs = (name, more) => round(name, { ...offering([1, 66]), ...inMain(), [events(1)]: [], ...more });
+  const theirs = (name, more) => round(name, { ...offering([1, 66]), ...inMain(), ...proposedLast(66), [events(1)]: [], ...more });
   assert.deepEqual(theirs("theirs-unstopped", {}).started, [1]);
   for (const whose of [55, 66]) assert.deepEqual(theirs(`theirs-stopped-${whose}`, stopped({ main: "0.9.0", whose })).started, []);
 });

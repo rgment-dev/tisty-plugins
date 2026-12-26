@@ -149,7 +149,7 @@ it is.
 
 | | What | When |
 | :-- | :-- | :-- |
-| 1 | A moderator lets it run, with the label `plugin: run`. **Only for your first version,** or if you change repository or account | When a person sees it |
+| 1 | A moderator lets it run, with the label `plugin: run`. **Only for your first version,** if you change repository or account, or if you neither own the repository nor proposed its last version | When a person sees it |
 | 2 | It waits its turn, and is built and checked | One at a time, from 1:00 to 7:00 in Chile |
 | 3 | If it has to, it waits for [a moderator's approval](#when-a-moderator-has-to-approve) | When a person sees it |
 | 4 | It goes into Tisty by itself | Within some 15 minutes |

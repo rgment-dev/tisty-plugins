@@ -210,7 +210,8 @@ Each step of a workflow is a script, so it also runs outside of one.
 - Tisty reads the same file and holds to the same. The rule is `stopOf` here and
   `stopOver` in `scripts/community.mjs` of Tisty: change them in both.
 - An update from another repository or account than the one in Tisty waits for the label
-  too: anyone can propose one.
+  too, and so does one proposed by who is neither the owner nor who proposed the last one:
+  anyone can propose one, and each check costs money and a turn.
 - An update is read next to the last version published here that was not withdrawn: what
   a withdrawn one already had would not come out as a change. With none lower, it is the
   highest: an id that comes back with a lower number is not new.
