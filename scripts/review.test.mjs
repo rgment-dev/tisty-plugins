@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openedAll, plain } from "./open.mjs";
-import { lastIndex, offered, reviewed } from "./review.mjs";
+import { listed, lastIndex, offered, reviewed, unshown } from "./review.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "review-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -35,6 +35,18 @@ test("what was withdrawn since is not read", () => {
   const entries = [{ id: "kanban", versions: [{ version: "1.0.0", sha256: "a" }, { version: "1.1.0", sha256: "b" }] }, { id: "gantt", versions: [{ version: "2.0.0", sha256: "c" }] }];
   const withdrawn = [{ id: "kanban", versions: ["1.0.0"] }, { id: "gantt", versions: ["*"] }];
   assert.deepEqual(offered({ entries }, withdrawn), [{ id: "kanban", version: "1.1.0", sha256: "b" }]);
+});
+
+test("what the index names and is no id and version is not used", () => {
+  for (const [id, version] of [["../up", "1.0.0"], ["kanban", "1.0.0/../x"], ["-R", "1.0.0"]]) {
+    assert.throws(() => listed({ entries: [{ id, versions: [{ version, sha256: "a" }] }] }), /no id and version/);
+  }
+});
+
+test("what the index names and verifying leaves out is told", () => {
+  const kept = { id: "kanban", version: "1.0.0" };
+  const dropped = { id: "gantt", version: "2.0.0" };
+  assert.deepEqual(unshown([kept, dropped], [kept]), [dropped]);
 });
 
 test("a version that was read and passed says nothing against it", async () => {
@@ -69,6 +81,7 @@ test("reading an empty list ends well", () => {
   const folder = join(scratch, "empty");
   mkdirSync(folder);
   writeFileSync(join(folder, "offered.json"), JSON.stringify({ entries: [] }));
+  writeFileSync(join(folder, "directory.json"), JSON.stringify({ directory: { body: JSON.stringify({ said: { entries: [] } }) } }));
   const ran = spawnSync(process.execPath, [SCRIPT, "read", folder], { encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } });
   assert.equal(ran.status, 0, ran.stderr);
 });

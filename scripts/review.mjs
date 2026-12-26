@@ -7,10 +7,10 @@ import { scanned } from "./antivirus.mjs";
 import { brought } from "./before.mjs";
 import { plain } from "./open.mjs";
 import { file } from "./proposed.mjs";
-import { asked, isWithdrawn, tagOf, withdrawals } from "./wanted.mjs";
+import { asked, isWithdrawn, ofTag, tagOf, withdrawals } from "./wanted.mjs";
 
 const INDEX = /^directory-(\d+)$/;
-const BUDGET_MS = 300 * 60_000;
+const BUDGET_MS = 270 * 60_000;
 const SCANNER_MS = 5 * 60_000;
 
 export function lastIndex(tags) {
@@ -18,10 +18,17 @@ export function lastIndex(tags) {
   return all.at(-1) ?? null;
 }
 
-export const offered = ({ entries }, withdrawn) =>
-  entries
-    .flatMap(({ id, versions }) => versions.map(({ version, sha256 }) => ({ id, version, sha256 })))
-    .filter((one) => !isWithdrawn(one, withdrawn));
+function sane(one) {
+  const back = ofTag(tagOf(one));
+  if (back?.id !== one.id || back.version !== one.version) throw new Error("the index names what is no id and version");
+  return one;
+}
+
+export const listed = ({ entries }) => entries.flatMap(({ id, versions }) => versions.map(({ version, sha256 }) => sane({ id, version, sha256 })));
+
+export const offered = (directory, withdrawn) => listed(directory).filter((one) => !isWithdrawn(one, withdrawn));
+
+export const unshown = (claimed, held) => claimed.filter((one) => !held.some((other) => other.id === one.id && other.version === one.version));
 
 const named = ({ id, version }) => `${id} ${version}`;
 const zipOf = ({ id, version }) => `${id}-${version}.zip`;
@@ -73,6 +80,8 @@ function lockfile(one) {
   return said;
 }
 
+const claimed = (folder) => JSON.parse(JSON.parse(readFileSync(join(folder, "directory.json"), "utf8")).directory.body).said;
+
 function fetched(folder) {
   const tags = asked("releases?per_page=100", ".[] | select(.draft | not) | .tag_name");
   const last = lastIndex(tags);
@@ -82,12 +91,11 @@ function fetched(folder) {
   mkdirSync(packages, { recursive: true });
   const said = spawnSync("gh", ["release", "download", last, "--dir", folder, "--pattern", "directory.json"], { encoding: "utf8" });
   if (said.status !== 0) throw new Error(said.stderr.trim());
-  const { directory } = JSON.parse(readFileSync(join(folder, "directory.json"), "utf8"));
-  const all = offered(JSON.parse(directory.body).said, withdrawals());
-  for (const one of all) {
+  const withdrawn = withdrawals();
+  for (const one of listed(claimed(folder))) {
     try {
       downloaded(one, packages);
-      writeFileSync(join(folder, "locks", `${named(one)}.json`), lockfile(one));
+      if (!isWithdrawn(one, withdrawn)) writeFileSync(join(folder, "locks", `${named(one)}.json`), lockfile(one));
     } catch (error) {
       console.log(`::warning::${plain(`${named(one)}: ${error.message}`)}`);
     }
@@ -107,8 +115,11 @@ function scanner(lock) {
 }
 
 async function read(folder) {
-  const all = offered(JSON.parse(readFileSync(join(folder, "offered.json"), "utf8")), withdrawals());
-  return reviewed(all, {
+  const withdrawn = withdrawals();
+  const all = offered(JSON.parse(readFileSync(join(folder, "offered.json"), "utf8")), withdrawn);
+  const hidden = unshown(offered(claimed(folder), withdrawn), all).map((one) => `${named(one)}: not read: the pinned Tisty does not show it`);
+  for (const line of hidden) console.log(plain(`x  ${line}`));
+  const wrong = await reviewed(all, {
     packed: (one) => readFileSync(join(folder, "packages", zipOf(one))),
     locked: (one) => {
       const at = join(folder, "locks", `${named(one)}.json`);
@@ -119,6 +130,7 @@ async function read(folder) {
     vulnerable: scanner,
     say: (line) => console.log(plain(line)),
   });
+  return [...hidden, ...wrong];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
