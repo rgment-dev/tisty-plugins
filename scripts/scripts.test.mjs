@@ -504,7 +504,7 @@ const run = (script, args, at, env = {}) =>
 const onUnix = { skip: process.platform === "win32" && "a script cannot stand for gh.exe on Windows" };
 const OFFICIALS = JSON.parse(readFileSync(here("officials.json"), "utf8"));
 const RESERVED = JSON.stringify({ reserved: ["tisty", "brainsty"], reserved_prefix: "tisty-" });
-const RULES_AT = "repos/rgment-dev/Tisty/contents/templates/plugin/sdk/rules.json";
+const RULES_AT = "repos/rgment-dev/Tisty/contents/npm/create-plugin/template/sdk/rules.json";
 const HELD = [{ type: "update" }, { type: "deletion" }, { type: "non_fast_forward" }];
 
 test("the watch starts only the versions that were neither published nor tried", onUnix, () => {
@@ -541,7 +541,7 @@ const remote = (name, tag) => {
 };
 
 const withTisty = { skip: !TISTY && "TISTY names no checkout of Tisty" };
-const SDK = "templates/plugin/sdk";
+const SDK = "npm/create-plugin/template/sdk";
 const kit = (name) => {
   const at = join(scratch, name);
   cpSync(join(TISTY, SDK), join(at, "tisty", SDK), { recursive: true });
@@ -2127,7 +2127,7 @@ test("a package of more than 150 MB is not kept", onUnix, () => {
     write(at, {
       "work/plugin/package.json": { scripts: {} },
       "work/plugin/package-lock.json": { lockfileVersion: 3, packages: { "": {} } },
-      "tisty/templates/plugin/sdk/deps.mjs": "export const LICENCES = new Set();\n",
+      "tisty/npm/create-plugin/template/sdk/deps.mjs": "export const LICENCES = new Set();\n",
     });
     const said = sh("build.sh", [join(at, "tisty"), join(at, "work"), join(at, "package.tar")], at);
     rmSync(join(at, "work/plugin/package"), { recursive: true, force: true });

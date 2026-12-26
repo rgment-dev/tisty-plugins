@@ -20,8 +20,8 @@ Start from Tisty's template, a small plugin that works:
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/rgment-dev/Tisty template
-git -C template sparse-checkout set templates/plugin
-cp -R template/templates/plugin my-plugin
+git -C template sparse-checkout set npm/create-plugin/template
+cp -R template/npm/create-plugin/template my-plugin
 cd my-plugin
 git init -b main
 npm install
@@ -29,7 +29,7 @@ npm run check
 ```
 
 `npm run check` builds it and says what is missing. Run it again after each change.
-[The guide](https://github.com/rgment-dev/Tisty/blob/main/templates/plugin/sdk/README.md)
+[The guide](https://github.com/rgment-dev/Tisty/blob/main/npm/create-plugin/template/sdk/README.md)
 says what a plugin can add and how to make this one yours.
 
 ### 2. Put it on GitHub

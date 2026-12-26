@@ -8,8 +8,8 @@ import { foreign } from "./sdk.mjs";
 const [tisty, source, built] = process.argv.slice(2, 5).map((one) => resolve(one));
 const official = process.argv.slice(5).filter((one) => one === "--official");
 const from = (path) => import(pathToFileURL(join(tisty, path)));
-const { atOdds, misplaced, named, unmatched } = await from("templates/plugin/sdk/check.mjs");
-const { amissIn, sourcesOf, unsaid } = await from("templates/plugin/sdk/deps.mjs");
+const { atOdds, misplaced, named, unmatched } = await from("npm/create-plugin/template/sdk/check.mjs");
+const { amissIn, sourcesOf, unsaid } = await from("npm/create-plugin/template/sdk/deps.mjs");
 
 const failed = [];
 const step = (name, wrong) => {

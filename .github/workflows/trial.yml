@@ -48,7 +48,7 @@ jobs:
       repository: rgment-dev/Tisty
       repository-id: ""
       commit: ${{ needs.tools.outputs.tisty }}
-      path: templates/plugin
+      path: npm/create-plugin/template
       antivirus: false
 
   signed:
