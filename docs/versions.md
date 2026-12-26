@@ -72,7 +72,8 @@ label and the same turn, and are held to the same checks. What is theirs alone:
 - **The approval.** Every version waits for a moderator in the run that signs it,
   whatever it asks for, since nobody approves a pull request of their own. The summary
   of that run says whether an automatic check stopped it, with a link to its private case,
-  and what else is good to know. Neither stops its pull request.
+  and what else is good to know. A stop holds its pull request, as any other's; the
+  rest holds nothing.
 - **The key.** They are sealed with the one of the officials, and never with the
   community's. With none in the list, nobody seals them.
 - **Where they are.** In their release and in the index, as any other, from the Tisty
@@ -88,7 +89,7 @@ code, on Windows and macOS. They run in the author's own repository, by the
 `source.json` this repository asks GitHub that:
 
 - it is the one of the tag `v<version>`;
-- `.github/workflows/check.yml` ran on it, by a push to `main` or by hand, and ended
+- `.github/workflows/check.yml` ran on it, by a push to `main`, and ended
   well. A run of a pull request tried a merge and not that commit, so it does not count;
 - no other check on it failed, was cancelled or is still running. One that was
   skipped stops nothing.

@@ -21,7 +21,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `lay.sh <source> <work>` | Lays a plugin where it builds, with nothing built elsewhere |
 | `build.sh <tisty> <work> <package.tar>` | Builds it in a container |
 | `alike.sh <package.tar> <package.tar>` | Tells whether two builds left the same package |
-| `sdk.mjs` | Holds the author's `sdk/` to the one Tisty published |
+| `sdk.mjs` | Holds the author's `sdk/`, `check.yml` and `check` script to the ones Tisty published |
 | `deps.mjs` | Reads what an install brings, before and after it |
 | `judge.sh <tisty> <source> <package.tar> <out> [--official]` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
 | `open.sh <tisty> <package.zip>` | Opens each page of the package in a container with no network, through `open.mjs` |
