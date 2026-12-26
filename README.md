@@ -1,7 +1,7 @@
 # Tisty plugins
 
 This repository builds, checks, signs and publishes the plugins that
-[Tisty](https://github.com/rgment-dev/Tisty) offers in its explorer. Plugins arrive
+[Tisty](https://github.com/rgment-dev/Tisty) offers in its directory. Plugins arrive
 with Tisty 1.61, which is being tested.
 
 ## Publish your plugin
