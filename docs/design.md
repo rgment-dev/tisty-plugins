@@ -30,7 +30,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `code.mjs`, `risks.mjs` | Read its source, by fixed rules and with DeepSeek. [source.md](source.md) says how |
 | `answers.mjs` | Shows who has to approve a version whether it was stopped, and where its private case is |
 | `cases.mjs answered \| waiting` | Keeps in the private repository what was answered, and the case of what was stopped |
-| `stops.mjs` | Keeps on `results` which plugin is stopped, and at which commit |
+| `stops.mjs` | Keeps on `results` which plugin is stopped, of which account, at which commit and since when |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `review.mjs fetch \| read <folder>` | Brings what the index offers today, and has each version read again |
 | `alerts.mjs <folder>` | Reads what CodeQL found |
@@ -200,9 +200,15 @@ Each step of a workflow is a script, so it also runs outside of one.
   can't be delivered, the job fails and the version was not read. Why it did not answer is
   delivered too, though the job fails then.
 - How long that job took is public, and may tell how much was asked.
-- Once a plugin is stopped, a new commit of its author waits for the label again, and the
-  label has to be of that very commit. It is held by plugin and repository, and until that
-  version is published or a later reading finds nothing.
+- Once a plugin is stopped, each commit waits for the label again, in any pull request.
+  The label and its comment have to be of that very commit and later than the stop. A reading that finds
+  nothing does not end it: that commit goes on, and the next one waits too. It ends when
+  `main` of Tisty has another version of that plugin than when it was stopped.
+- A stop is of an account. It is the owner of the repository when who proposed it answers
+  for the plugin, as its owner or as who proposed the last version, and then it holds what
+  anyone proposes from there. Otherwise it is who proposed it, and holds nobody else.
+- Tisty reads the same file and holds to the same. The rule is `stopOf` here and
+  `stopOver` in `scripts/community.mjs` of Tisty: change them in both.
 - An update from another repository or account than the one in Tisty waits for the label
   too: anyone can propose one.
 - An update is read next to the last version published here that was not withdrawn: what
@@ -267,10 +273,17 @@ Each step of a workflow is a script, so it also runs outside of one.
 - A result on the branch `results` never lets a version through: everything it tells is
   looked at again, and it can only stop one that comes out otherwise. The risks are the
   exception, since they are not asked twice.
-- A result is of one manifest, commit, repository and account, and says all four in its
-  name. Another pull request may still propose the very same, so a proposal refused at
-  its `source` takes no place of one that passed by the same rules, unless that version
-  was withdrawn.
+- A result is of one manifest, commit, repository, account and pull request, and says all
+  five in its name. What is read of a proposal takes in what its pull request says, so it
+  tells nothing of another with the same two files, and each has its own tries.
+- One refused at its `source` takes no place of one of the same pull request that passed
+  by the same rules, unless that version was withdrawn.
+- One that passed stands once its version is in `main` of Tisty: a reading that ends later
+  would leave merged what cannot be signed.
+- The first results have no number of a pull request in their name. They are read only of
+  what was merged already, or those versions could not be sealed again.
+- An approval of a version that was stopped counts only if it is later than its result,
+  here and in Tisty.
 - minisign asks for the password at the terminal, so it is never written anywhere.
   A key with no password closes before reading one.
 - `--revoke community` and `--revoke officials` take back the key the list in force

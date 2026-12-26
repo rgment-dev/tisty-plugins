@@ -51,7 +51,8 @@ export function proposed({ account, id }, head) {
   }
 }
 
-export const resultAt = ({ id, manifest, commit, repositoryId, accountId }) => `${id}/${manifest}-${commit}-${repositoryId}-${accountId}.json`;
+export const resultAt = ({ id, manifest, commit, repositoryId, accountId, proposal }) =>
+  `${id}/${[manifest, commit, repositoryId, accountId, proposal].filter((one) => one !== undefined).join("-")}.json`;
 
 export function owner(one, ref) {
   const { id, version, repositoryId, accountId } = one;
@@ -75,17 +76,22 @@ export function told(one) {
   return said && JSON.parse(said);
 }
 
-export function unlabelled(pull, moderators, { isStopped = false } = {}) {
-  const LABELS = `.[] | select(.event == "labeled" or .event == "unlabeled") | select(.label.name == "${MAY_RUN}") | "\\(.event) \\(.actor.id)"`;
-  const [event, who] = asked(`issues/${pull.number}/events?per_page=100`, LABELS, TISTY).at(-1)?.split(" ") ?? [];
-  if (event !== "labeled" || !moderators.has(who)) return isStopped ? "it was stopped, and a moderator has to let its new commit run" : "a moderator has to let its first version run";
-  const COMMENTS = `.[] | select(.user.id == ${ACTIONS}) | .body | @json`;
+export const toldOnceMerged = (one, { number }) => told({ ...one, proposal: Number(number) }) ?? told(one);
+
+export const isAfter = (when, at) => Date.parse(when) > Date.parse(at);
+
+export function unlabelled(pull, moderators, stop) {
+  const LABELS = `.[] | select(.event == "labeled" or .event == "unlabeled") | select(.label.name == "${MAY_RUN}") | "\\(.event) \\(.actor.id) \\(.created_at)"`;
+  const [event, who, when] = asked(`issues/${pull.number}/events?per_page=100`, LABELS, TISTY).at(-1)?.split(" ") ?? [];
+  const isLet = event === "labeled" && moderators.has(who) && (!stop || isAfter(when, stop.at));
+  if (!isLet) return stop ? "it was stopped, and a moderator has to let its new commit run" : "a moderator has to let its first version run";
+  const COMMENTS = `.[] | select(.user.id == ${ACTIONS}) | {body, created_at} | @json`;
   const letRun = asked(`issues/${pull.number}/comments?per_page=100`, COMMENTS, TISTY)
-    .map((body) => JSON.parse(body))
-    .findLast((body) => LET.test(body));
+    .map((one) => JSON.parse(one))
+    .findLast(({ body }) => LET.test(body));
   const { id, repositoryId, accountId } = proposed(pull, pull.head);
   const now = `A moderator let \`${id}\` run, from the repository ${repositoryId} of the account ${accountId}, at `;
-  const isNow = letRun?.startsWith(now) && (!isStopped || letRun === `${now}${pull.head}.`);
+  const isNow = letRun?.body.startsWith(now) && (!stop || (letRun.body === `${now}${pull.head}.` && isAfter(letRun.created_at, stop.at)));
   return isNow ? "" : "it is not what a moderator let run: the label has to be put on it again";
 }
 

@@ -40,7 +40,7 @@ for (const [, , title] of runs) {
 const share = ({ author }) => begun.get(author) ?? 0;
 
 function waits(title) {
-  const own = runs.filter(([, , one]) => one === title || one.startsWith(`${title} `));
+  const own = runs.filter(([, , one]) => one === title);
   if (own.some(([status]) => status !== "completed")) return "it is being checked";
   if (pull) return "";
   if (own.length >= TRIES) return `it was tried ${TRIES} times today`;
@@ -73,15 +73,15 @@ const waiting = [];
 function held(asks) {
   const { number, head, author, account, id } = asks;
   if (!pull && share({ author }) >= A_DAY) return `its author had ${A_DAY} checks today`;
-  const why = elsewhere({ account, id }, merged) || waits(`${id} ${head} ${today}`);
+  const why = elsewhere({ account, id }, merged) || waits(`${id} ${head} ${today} ${author} ${number}`);
   if (why) return why;
-  const one = proposed({ account, id }, head);
+  const one = { ...proposed({ account, id }, head), proposal: Number(number) };
   const last = told(one);
   if (!pull && settled(last, one)) return "it has its answer";
-  const stop = stopOf(one, out);
+  const stop = stopOf(one, author);
   const isFirst = !merged.some((one) => one.account === account && one.id === id) || owner(one, "main") !== "same";
-  const unasked = isFirst || stop ? unlabelled(asks, moderators, { isStopped: Boolean(stop) }) : "";
-  if (unasked && stop && ![stop.head, stop.told].includes(head)) waiting.push({ id, version: stop.version, repositoryId: one.repositoryId, pull: Number(number), head });
+  const unasked = isFirst || stop ? unlabelled(asks, moderators, stop) : "";
+  if (unasked && stop && !stop.told.includes(head)) waiting.push({ id, version: stop.version, whose: stop.whose, pull: Number(number), head });
   if (unasked) return unasked;
   if (pull) return "";
   return lacksOnlyItsChecks(last) && !ran(one).run ? "the checks of its own repository have yet to end well" : "";

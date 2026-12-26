@@ -169,7 +169,8 @@ changes: to correct anything, make another version.
 - You do not own the repository, as with an organization's, and did not propose its last
   version either.
 
-The approval is of one commit. If you push another, it needs a new one.
+The approval is of one commit. If you push another, it needs a new one, and so does a
+version that was stopped after it.
 
 ## If it does not pass
 
@@ -188,7 +189,8 @@ get around the check. It is not a verdict on you. A person sees each case.
 2. Correct what you find, raise the version, and do step 3 again. Then bring the new
    `manifest.json` and `source.json` to the same pull request, with another commit, and
    put the new version in its title.
-3. Wait: the new commit runs once a moderator puts the label again.
+3. Wait: the new commit runs once a moderator puts the label again. It is the same in
+   another pull request.
 
 If you find nothing to correct, say so in a comment. A moderator can approve it as it is.
 
