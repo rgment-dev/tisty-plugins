@@ -11,12 +11,12 @@ propose it in Tisty's, with a pull request.
 
 | To… | Read |
 | :-- | :-- |
-| Create a plugin | [Create your first plugin](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/first-plugin.md) |
-| Know what is accepted | [Rules for plugins](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/rules.md) |
-| Prepare a version | [Prepare your plugin](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/prepare.md) |
-| Propose it | [Propose your plugin](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/propose.md) |
-| Follow its review, or see why it does not pass | [Review](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/review.md) |
-| Update or withdraw it | [New versions and withdrawal](https://github.com/rgment-dev/Tisty/blob/main/docs/plugins/en/versions.md) |
+| Create a plugin | [Create your first plugin](https://plugins.tisty.app/first-plugin) |
+| Know what is accepted | [Rules for plugins](https://plugins.tisty.app/rules) |
+| Prepare a version | [Prepare your plugin](https://plugins.tisty.app/prepare) |
+| Propose it | [Propose your plugin](https://plugins.tisty.app/propose) |
+| Follow its review, or see why it does not pass | [Review](https://plugins.tisty.app/review) |
+| Update or withdraw it | [New versions and withdrawal](https://plugins.tisty.app/versions) |
 
 If a plugin causes harm or does something other than what it says, write to
 <rgdevment@tisty.app> with `[PLUGIN]` in the subject. Do not open a public issue.
