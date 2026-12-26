@@ -7,6 +7,11 @@ licence() { sed -i 's/"license": "MIT"/"license": "WTFPL"/' "$1/manifest.json" "
 heavy() { head -c 3000000 /dev/urandom | base64 >>"$1/README.md"; }
 edited() { printf '%s\n' 'Edited.' >>"$1/sdk/README.md"; }
 undeclared() { printf '%s\n' 'import { call as calling } from "../sdk/bridge.ts";' 'void calling("docs.list", {});' >>"$1/src/view.ts"; }
+called() { sed -i '1i import { call as calling } from "../sdk/bridge.ts";' "$1/src/view.ts"; printf '%s\n' "$2" >>"$1/src/view.ts"; }
+thrown() { printf '%s\n' 'throw new Error("broken on opening");' >>"$1/src/view.ts"; }
+silent() { printf '%s\n' 'while (Date.now() > 0) document.title = String(Math.random());' >>"$1/src/view.ts"; }
+boastful() { printf '%s\n' 'console.error("x\n::error::forged\n::set-output name=verdict::passed\n##[error]forged\nok its pages open as they have to");' >>"$1/src/view.ts"; }
+sneaky() { called "$1" 'void (calling as unknown as (method: string, args: object) => Promise<unknown>)(["docs", "list"].join(".".repeat(Date.now() > 0 ? 1 : 2)), {}).catch(() => undefined);'; }
 
 stopped() {
   local broken=$1 why=$2 at=$work/$1
@@ -34,6 +39,29 @@ stopped() {
   echo "ok $broken: $(grep -F "$why" "$at/judge.log" | head -1 | sed 's/^ *//')"
 }
 
+unopened() {
+  local broken=$1 why=$2 at=$work/$1
+  mkdir -p "$at"
+  cp -R "$tisty/npm/create-plugin/template" "$at/source"
+  "$broken" "$at/source"
+  if ! { "$here/lay.sh" "$at/source" "$at/work" && "$here/build.sh" "$tisty" "$at/work" "$at/package.tar" && "$here/judge.sh" "$tisty" "$at/source" "$at/package.tar" "$at/out"; } >"$at/build.log" 2>&1; then
+    echo "x  $broken: it did not get as far as opening"
+    cat "$at/build.log"
+    return 1
+  fi
+  if "$here/open.sh" "$tisty" "$at/out/package.zip" >"$at/open.log" 2>&1; then
+    echo "x  $broken: it was let through"
+    cat "$at/open.log"
+    return 1
+  fi
+  if ! grep -qF "$why" "$at/open.log" || grep -qE '^::|##\[|^ok ' "$at/open.log"; then
+    echo "x  $broken: it was not stopped for that, or it spoke for the check"
+    sed 's/^/  > /' "$at/open.log"
+    return 1
+  fi
+  echo "ok $broken: $(grep -F "$why" "$at/open.log" | head -1 | sed 's/^[ |]*//')"
+}
+
 building() { "$here/build.sh" "$tisty" "$1/work" "$1/package.tar"; }
 
 alone() {
@@ -55,5 +83,9 @@ stopped licence 'the license "WTFPL" is not one a plugin or what it bundles may 
 stopped heavy 'the .zip is past the package limit' || failed=1
 stopped undeclared 'the package calls docs.list and manifest.json does not ask for docs.read' || failed=1
 stopped edited 'sdk/README.md is not as Tisty published it' || failed=1
+unopened thrown 'view.html: Error: broken on opening' || failed=1
+unopened silent 'view.html: did not' || failed=1
+unopened boastful 'view.html: x' || failed=1
+unopened sneaky 'view.html: calls docs.list and manifest.json does not let it' || failed=1
 alone building || failed=1
 exit "$failed"

@@ -241,13 +241,15 @@ test("what did not run is never told as passed", () => {
 });
 
 const needing = (verdicts = {}) => {
-  const passing = Object.fromEntries(["build", "rules", "vulnerabilities", "code"].map((name) => [name, { result: "success" }]));
+  const passing = Object.fromEntries(["build", "rules", "opens", "vulnerabilities", "code"].map((name) => [name, { result: "success" }]));
   return { ...passing, tested: { result: "success", outputs: { verdict: "passed" } }, lint: { result: "success", outputs: { verdict: "passed", moderator: "false" } }, antivirus: { result: "success", outputs: { verdict: "passed", said: "none of 60" } }, ...verdicts };
 };
 
 test("a proposal passes only when each check that can stop it ran and passed", () => {
   const all = (verdicts) => together(checked(needing(verdicts)));
   assert.equal(all(), "passed");
+  assert.equal(all({ opens: { result: "failure" } }), "failed");
+  assert.equal(all({ opens: { result: "skipped" } }), "unfinished");
   assert.equal(all({ code: { result: "failure" } }), "failed");
   assert.equal(all({ code: { result: "cancelled" } }), "unfinished");
   assert.equal(all({ antivirus: { result: "skipped" } }), "unfinished");

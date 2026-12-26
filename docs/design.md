@@ -24,6 +24,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `sdk.mjs` | Holds the author's `sdk/` to the one Tisty published |
 | `deps.mjs` | Reads what an install brings, before and after it |
 | `judge.sh <tisty> <source> <package.tar> <out> [--official]` | Holds the package to Tisty's rules, through `rules.mjs`, and packs it |
+| `open.sh <tisty> <package.zip>` | Opens each page of the package in a container with no network, through `open.mjs` |
 | `vulnerabilities.sh <package-lock.json>` | Has OSV-Scanner read it |
 | `ran.mjs` | Asks GitHub what ran on its commit in its own repository, and how it ended. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
 | `code.mjs`, `risks.mjs` | Read its source, by fixed rules and with DeepSeek. [source.md](source.md) says how |
@@ -96,9 +97,9 @@ Each step of a workflow is a script, so it also runs outside of one.
 
 ### Building
 
-- Only one job runs the author's code: `build`. It has no secret, and runs it in a
-  container, through `contained.sh`. Nothing it says is trusted: the next job reads
-  what it left, as data.
+- Two jobs run the author's code: `build` and `opens`. Neither has a secret, and each
+  runs it in a container, through `contained.sh`. Nothing they say is trusted: the next
+  job reads what `build` left, as data, and `opens` leaves nothing.
 - Installing is the only step with a network, and it runs none of the scripts it
   brings. What is installed is read before any of the author's code runs, while it is
   still what npm sent.
@@ -113,6 +114,29 @@ Each step of a workflow is a script, so it also runs outside of one.
   refuses a link.
 - A proposal is built twice: what does not come out the same cannot be built
   again once merged, nor sealed again.
+
+### Opening
+
+- Building and reading a plugin never ran its pages, so one that fails on opening went in.
+  Its author's `npm run check` opens them, but in their own repository.
+- What is opened is the package that was judged, the very one that is signed, with the
+  simulator of the pinned Tisty and never the author's `sdk/`.
+- A page stops it if it does not load, does not answer, writes an error, leaves, or calls
+  what its `manifest.json` does not ask for. The simulator of Tisty tells the last only
+  through its calls, so `open.mjs` drives it itself, as `pages.mjs` of Tisty does: change
+  them together. A plugin with no page has nothing to open, and passes saying so.
+- A call whose name is put together while it runs passes the rules, which read names.
+  Opening catches it only if the page makes it on its own, or for a command.
+- The pages run in the sandbox of a browser, and the verdict is the exit code of its
+  container, read outside of it. So a page cannot pass itself by what it says. A flaw of
+  the browser would reach the container, where Chromium runs with no sandbox of its own:
+  the container has no network, no secret and nothing another job reads.
+- What a page writes reaches the log, where a runner takes orders from lines that start
+  with `::`. So outside the container every line is indented and stripped of them.
+- `open.image` holds the browser, and has to be of the version of `playwright-core` in
+  `package.json`.
+- It is run again when a version is sealed, with the Tisty pinned then. A simulator that
+  grows stricter could stop one that was merged: see it before moving `tisty.commit`.
 
 ### Checking
 
