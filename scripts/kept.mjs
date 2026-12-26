@@ -23,6 +23,8 @@ function begun() {
   gh("POST", "git/refs", { ref: `refs/heads/${RESULTS}`, sha });
 }
 
+const textOf = ({ content }) => Buffer.from(content, "base64").toString("utf8");
+
 export function keep(path, text, message, { once = false } = {}) {
   const at = `contents/${path}`;
   for (let left = TIMES; ; left -= 1) {
@@ -31,7 +33,9 @@ export function keep(path, text, message, { once = false } = {}) {
       begun();
       there = gh("GET", `${at}?ref=${RESULTS}`);
       if (!once || !there) {
-        const content = Buffer.from(text).toString("base64");
+        const said = typeof text === "function" ? text(there && textOf(there)) : text;
+        if (said === null) return;
+        const content = Buffer.from(said).toString("base64");
         if (!gh("PUT", at, { branch: RESULTS, message, content, sha: there?.sha })) throw new Error("GitHub took no result");
         return;
       }
@@ -40,7 +44,7 @@ export function keep(path, text, message, { once = false } = {}) {
       console.error(error.message);
       continue;
     }
-    if (Buffer.from(there.content, "base64").toString("utf8") === text) return;
+    if (textOf(there) === text) return;
     throw new Error(`${path} is there already, and says something else`);
   }
 }

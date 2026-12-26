@@ -213,7 +213,7 @@ that proposes a plugin is checked in its turn, and its result goes to the branch
 - **Let the first version of one be checked:** put the label `plugin: run` on its pull
   request, in Tisty. Taking it out takes that back, and if the pull request turns to
   another plugin, repository or account, it has to be put again. An update from another
-  repository or account needs it too.
+  repository or account needs it too, and one that somebody else proposes.
 - **Let a new commit of a stopped one be checked:** put the label again. It is of the last
   commit it has then, and a later one waits for another.
 - **Check one now:** *Actions › Watch proposals › Run workflow*, with the number of the

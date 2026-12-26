@@ -803,7 +803,7 @@ test("the author's manifest has to be the one proposed, byte by byte", onUnix, (
 
 const HEAD = "b".repeat(40);
 const MANIFEST = JSON.stringify({ id: "kanban", version: "1.1.0", repository: "https://github.com/ana/kanban" });
-const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT, repositoryId: 7, accountId: 55 };
+const PROPOSED = { id: "kanban", manifest: createHash("sha256").update(MANIFEST).digest("hex"), commit: COMMIT, repositoryId: 7, accountId: 55, proposal: 7 };
 
 const gh = (name, answers) => {
   const at = write(join(scratch, name), {
@@ -848,7 +848,7 @@ const events = (number) => `GET repos/rgment-dev/Tisty/issues/${number}/events?p
 const comments = (number) => `GET repos/rgment-dev/Tisty/issues/${number}/comments?per_page=100`;
 const BOT = 41898282;
 const letting = (id, repositoryId = 7, accountId = 55, head = HEAD) => `A moderator let \`${id}\` run, from the repository ${repositoryId} of the account ${accountId}, at ${head}.`;
-const comment = (body, who = BOT) => ({ body, user: { id: who } });
+const comment = (body, who = BOT, hours = 2.9) => ({ body, user: { id: who }, created_at: hoursBefore(hours) });
 const labelled = (event, who, hours = 3, name = "plugin: run") => ({ event, label: { name }, actor: { id: who }, created_at: hoursBefore(hours) });
 
 const TAGS = "GET repos/o/r/tags?per_page=100";
@@ -877,7 +877,7 @@ test("a proposal is checked once under each set of rules, and again when nothing
   };
   const last = (verdict, tisty = rules()) => ({ [RESULT]: JSON.stringify({ verdict, tisty, checks: [{ name: "rules", verdict }] }) });
   const ago = hoursBefore;
-  const tried = (...ones) => ({ [RUNS]: ones.map(([status, hours]) => `${status} ${ago(hours)} kanban ${HEAD} ${rules()}\n`).join("") });
+  const tried = (...ones) => ({ [RUNS]: ones.map(([status, hours, pull = 7]) => `${status} ${ago(hours)} kanban ${HEAD} ${rules()} 55 ${pull}\n`).join("") });
   assert.equal(started("new", {}), 1);
   assert.equal(started("passed", last("passed")), 0);
   assert.equal(started("failed", last("failed")), 0);
@@ -888,6 +888,10 @@ test("a proposal is checked once under each set of rules, and again when nothing
   assert.equal(started("refused-once", refused), 1);
   assert.equal(started("running", tried(["in_progress", 2])), 0);
   assert.equal(started("tired", tried(["completed", 2], ["completed", 4], ["completed", 6])), 0);
+  assert.equal(started("tired-another", tried(["completed", 0.5, 8], ["completed", 4, 8], ["completed", 6, 77])), 1);
+  const another = `GET repos/o/r/contents/${resultAt({ ...PROPOSED, proposal: 8 })}?ref=results`;
+  assert.equal(started("answered-another", { [another]: last("passed")[RESULT] }), 1);
+  assert.equal(started("stopped-another", { [another]: JSON.stringify({ verdict: "passed", tisty: rules(), moderator: ["risk"], risks: { moderator: true }, checks: [] }) }), 1);
   const lacking = (name) => {
     const checks = [{ name: "rules", verdict: "passed" }, { name: "tested", verdict: "unfinished" }, { name: "socket", verdict: "unfinished" }];
     if (name) checks.push({ name, verdict: "unfinished" });
@@ -1183,12 +1187,15 @@ test("an author has ten checks a day, the account of the officials among them", 
   assert.deepEqual(round("officials-ninth", { ...offering([1, trusted]), ...earlier(9, trusted) }).started, [1]);
 });
 
-test("a run whose name says no author is still a try of its pull request", onUnix, () => {
-  const tries = (author) => ({
-    [RUNS]: numbers(1, 3).map(() => `completed ${hoursBefore(2)} plugin-1 ${HEAD} ${rules()}${author}\n`).join(""),
+test("the tries of a commit are those of its pull request, and not those of another with the same commit", onUnix, () => {
+  const tries = (pull) => ({
+    [RUNS]: numbers(1, 3).map(() => `completed ${hoursBefore(2)} plugin-1 ${HEAD} ${rules()} 55 ${pull}\n`).join(""),
   });
-  assert.deepEqual(round("unnamed", { ...offering([1, 55]), ...tries("") }).started, []);
-  assert.deepEqual(round("named-run", { ...offering([1, 55]), ...tries(" 55") }).started, []);
+  assert.deepEqual(round("named-run", { ...offering([1, 55]), ...tries(1) }).started, []);
+  assert.deepEqual(round("named-another", { ...offering([1, 55]), ...tries(11) }).started, [1]);
+  const workflow = readFileSync(here(".github/workflows/proposal.yml"), "utf8");
+  assert.match(workflow, /^run-name: \$\{\{ inputs\.id \}\} \$\{\{ inputs\.head \}\} \$\{\{ inputs\.tisty \}\} \$\{\{ inputs\.author \}\} \$\{\{ inputs\.pull \}\}\r?$/m);
+  assert.match(workflow, /^ {2}group: proposal-\$\{\{ inputs\.id \}\}-\$\{\{ inputs\.head \}\}-\$\{\{ inputs\.pull \}\}\r?$/m);
 });
 
 const NOBODY = 99;
@@ -1214,7 +1221,7 @@ test("a first version waits for the label a moderator put, and no officials' one
   assert.deepEqual(round("official-unlabelled", { ...offering([1, trusted]), [events(1)]: [] }).started, []);
 });
 
-test("an update needs no label", onUnix, () => {
+test("an update of the owner needs no label", onUnix, () => {
   const answers = { ...offering([1, 55]), [events(1)]: undefined, [TREE]: "ana\nana/plugin-1\n", [contents("source", "main", "ana/plugin-1")]: OWNED };
   assert.deepEqual(round("update-unlabelled", answers).started, [1]);
 });
@@ -1274,11 +1281,11 @@ test("nothing starts when GitHub does not say what was let run, or what was labe
 });
 
 const EARLIER = "9".repeat(40);
-const stoppedAt = (number) => `GET repos/o/r/contents/_stopped/plugin-${number}-7.json?ref=results`;
-const stopOfIt = (number, more = {}) => ({ id: `plugin-${number}`, version: "1.0.0", repositoryId: 7, head: EARLIER, pull: number, told: EARLIER, over: false, ...more });
-const stopped = (more = {}, number = 1) => ({ [stoppedAt(number)]: JSON.stringify(stopOfIt(number, more)) });
-const waits = (number) => ({ id: `plugin-${number}`, version: "1.0.0", repositoryId: 7, pull: number, head: HEAD });
-const inMain = (repositoryId = 7, accountId = 55) => ({ [TREE]: "ana\nana/plugin-1\n", [contents("source", "main", "ana/plugin-1")]: JSON.stringify({ repositoryId, accountId }) });
+const stoppedAt = (number, whose = 55) => `GET repos/o/r/contents/_stopped/plugin-${number}/${whose}.json?ref=results`;
+const stopOfIt = (number, more = {}) => ({ id: `plugin-${number}`, version: "1.0.0", whose: 55, proposal: number, head: EARLIER, told: [EARLIER], main: null, at: hoursBefore(5), ...more });
+const stopped = (more = {}, number = 1) => ({ [stoppedAt(number, more.whose)]: JSON.stringify(stopOfIt(number, more)) });
+const waits = (number) => ({ id: `plugin-${number}`, version: "1.0.0", whose: 55, pull: number, head: HEAD });
+const inMain = (repositoryId = 7, accountId = 55, version = "0.9.0") => ({ [TREE]: "ana\nana/plugin-1\n", [contents("manifest", "main", "ana/plugin-1")]: JSON.stringify({ version }), [contents("source", "main", "ana/plugin-1")]: JSON.stringify({ repositoryId, accountId }) });
 const ofOld = comment(letting("plugin-1", 7, 55, EARLIER));
 const ofNow = comment(letting("plugin-1"));
 const both = (name, more) => {
@@ -1291,21 +1298,29 @@ const both = (name, more) => {
 };
 
 test("after a stop, a new commit waits for a label of that very commit, from the queue or by its number", onUnix, () => {
-  for (const [kind, more] of [["first", {}], ["update", inMain()]]) {
-    const old = both(`stop-old-${kind}`, { ...more, ...stopped(), [comments(1)]: [ofOld] });
+  for (const [kind, more, main] of [["first", {}, null], ["update", inMain(), "0.9.0"]]) {
+    const stop = stopped({ main });
+    const old = both(`stop-old-${kind}`, { ...more, ...stop, [comments(1)]: [ofOld] });
     assert.deepEqual(old.started, [], kind);
     assert.match(old.said, LAPSED, kind);
-    const source = both(`stop-source-${kind}`, { ...more, ...stopped(), [comments(1)]: [comment(letting("plugin-1", 7, 55, COMMIT))] });
+    const source = both(`stop-source-${kind}`, { ...more, ...stop, [comments(1)]: [comment(letting("plugin-1", 7, 55, COMMIT))] });
     assert.deepEqual(source.started, [], kind);
-    const bare = both(`stop-bare-${kind}`, { ...more, ...stopped(), [events(1)]: [] });
+    const bare = both(`stop-bare-${kind}`, { ...more, ...stop, [events(1)]: [] });
     assert.deepEqual(bare.started, [], kind);
     assert.match(bare.said, /1 plugin-1: it was stopped, and a moderator has to let its new commit run/, kind);
-    const unmoderated = both(`stop-nobody-${kind}`, { ...more, ...stopped(), [events(1)]: [labelled("labeled", NOBODY)], [comments(1)]: [ofNow] });
+    const unmoderated = both(`stop-nobody-${kind}`, { ...more, ...stop, [events(1)]: [labelled("labeled", NOBODY)], [comments(1)]: [ofNow] });
     assert.deepEqual(unmoderated.started, [], kind);
-    const textless = both(`stop-textless-${kind}`, { ...more, ...stopped(), [comments(1)]: [comment(letting("plugin-1").replace(`, at ${HEAD}`, ""))] });
+    const textless = both(`stop-textless-${kind}`, { ...more, ...stop, [comments(1)]: [comment(letting("plugin-1").replace(`, at ${HEAD}`, ""))] });
     assert.deepEqual(textless.started, [], kind);
-    const let_ = both(`stop-let-${kind}`, { ...more, ...stopped(), [comments(1)]: [ofOld, ofNow] });
+    const let_ = both(`stop-let-${kind}`, { ...more, ...stop, [comments(1)]: [ofOld, ofNow] });
     assert.deepEqual([let_.started, let_.waiting], [[1], null], kind);
+    const unwritten = both(`stop-let-unwritten-${kind}`, { ...more, ...stop, [comments(1)]: [comment(letting("plugin-1"), BOT, 6)] });
+    assert.deepEqual(unwritten.started, [], kind);
+    for (const [when, hours] of [["before", 6], ["as", 5]]) {
+      const early = both(`stop-let-${when}-${kind}`, { ...more, ...stop, [events(1)]: [labelled("labeled", mario.id, hours)], [comments(1)]: [ofNow] });
+      assert.deepEqual(early.started, [], `${kind} ${when}`);
+      assert.match(early.said, /it was stopped, and a moderator has to let its new commit run/, `${kind} ${when}`);
+    }
   }
 });
 
@@ -1313,15 +1328,44 @@ test("a first version that was not stopped needs no other label for a new commit
   assert.deepEqual(both("unstopped", { [comments(1)]: [ofOld] }).started, [1]);
 });
 
-test("a stop of a version that is out, or one that is over, asks for nothing", onUnix, () => {
+test("a stop holds until a version of that plugin goes into main, and asks for nothing then", onUnix, () => {
   const quiet = { ...inMain(), [events(1)]: undefined, [comments(1)]: undefined };
-  for (const [name, more] of [["stop-over", stopped({ over: true })], ["stop-published", { ...stopped(), [TAGS]: "plugin-1-v1.0.0\n" }]]) {
-    const came = both(name, { ...quiet, ...more });
+  for (const [name, main] of [["stop-lower", "0.8.0"], ["stop-first", null]]) {
+    const came = both(name, { ...quiet, ...stopped({ main }) });
     assert.deepEqual([came.started, came.waiting], [[1], null], name);
     assert.equal(came.asked.some((path) => path.includes("/issues/")), false, name);
   }
-  const other = both("stop-other-published", { ...inMain(), ...stopped(), [events(1)]: [], [TAGS]: "plugin-1-v0.9.0\nplugin-2-v1.0.0\n" });
-  assert.deepEqual(other.started, []);
+  const passed = { [`GET repos/o/r/contents/${resultAt({ ...PROPOSED, id: "plugin-1", manifest: createHash("sha256").update(MANIFEST.replace("kanban", "plugin-1")).digest("hex"), proposal: 2 })}?ref=results`]: JSON.stringify({ verdict: "passed", tisty: rules(), checks: [] }) };
+  assert.deepEqual(both("stop-passed-elsewhere", { ...inMain(), ...passed, ...stopped({ main: "0.9.0" }), [events(1)]: [] }).started, []);
+});
+
+const proposedLast = (author) => ({
+  "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/plugin-1&per_page=1": `${LASTLY}\n`,
+  [`GET repos/rgment-dev/Tisty/commits/${LASTLY}/pulls`]: author === null ? "" : `6 ${LASTLY} ${HEAD} ${author}\n`,
+});
+
+test("an update somebody else proposes waits for the label, and one of who proposed the last version does not", onUnix, () => {
+  const update = (name, last, more) => both(name, { ...offering([1, 66]), ...inMain(), ...proposedLast(last), ...more });
+  assert.deepEqual(update("else-last", 66, { [events(1)]: undefined, [comments(1)]: undefined }).started, [1]);
+  for (const last of [55, 77, null]) {
+    const bare = update(`else-bare-${last}`, last, { [events(1)]: [] });
+    assert.deepEqual([bare.started, bare.waiting], [[], null], String(last));
+    assert.deepEqual(update(`else-let-${last}`, last).started, [1], String(last));
+    assert.deepEqual(update(`else-let-before-${last}`, last, { [comments(1)]: [ofOld] }).started, [1], String(last));
+  }
+  const silent = round("else-silent", { ...offering([1, 66]), ...inMain(), [events(1)]: [] });
+  assert.deepEqual(silent.started, []);
+  assert.match(silent.said, /::warning::pull request 1: .*HTTP 404/);
+});
+
+test("a stop holds what its account proposes in any pull request, and one of the owner's holds everybody", onUnix, () => {
+  const another = both("stop-another-pull", { ...inMain(), ...stopped({ main: "0.9.0", proposal: 5 }), [events(1)]: [] });
+  assert.deepEqual([another.started, another.waiting], [[], [waits(1)]]);
+  const quiet = { ...inMain(), [events(1)]: undefined, [comments(1)]: undefined };
+  assert.deepEqual(both("stop-of-somebody", { ...quiet, ...stopped({ main: "0.9.0", whose: 66 }) }).started, [1]);
+  const theirs = (name, more) => round(name, { ...offering([1, 66]), ...inMain(), ...proposedLast(66), [events(1)]: [], ...more });
+  assert.deepEqual(theirs("theirs-unstopped", {}).started, [1]);
+  for (const whose of [55, 66]) assert.deepEqual(theirs(`theirs-stopped-${whose}`, stopped({ main: "0.9.0", whose })).started, []);
 });
 
 test("an update from another repository or account than the ones of main waits for the label", onUnix, () => {
@@ -1336,8 +1380,8 @@ test("the queue tells once of a new commit of what was stopped", onUnix, () => {
   const bare = { [events(1)]: [] };
   assert.deepEqual(both("waiting-new", { ...bare, ...stopped() }).waiting, [waits(1)]);
   assert.deepEqual(both("waiting-lapsed", { ...stopped(), [comments(1)]: [ofOld] }).waiting, [waits(1)]);
-  assert.equal(both("waiting-stopped-commit", { ...bare, ...stopped({ head: HEAD }) }).waiting, null);
-  assert.equal(both("waiting-told", { ...bare, ...stopped({ told: HEAD }) }).waiting, null);
+  assert.equal(both("waiting-stopped-commit", { ...bare, ...stopped({ head: HEAD, told: [HEAD] }) }).waiting, null);
+  assert.equal(both("waiting-told", { ...bare, ...stopped({ told: [EARLIER, HEAD, COMMIT] }) }).waiting, null);
   assert.equal(both("waiting-unstopped", bare).waiting, null);
   const answers = { ...offering([1, 55], [2, 66], [3, 77]), ...stopped(), ...stopped({}, 2), [events(1)]: [], [events(2)]: [] };
   const several = round("waiting-several", answers);
@@ -1348,12 +1392,12 @@ test("once told, the same commit is not told again", onUnix, () => {
   const waiting = { ...offering([1, 55]), ...stopped({ sha: "old" }), [events(1)]: [] };
   const first = round("told-first", waiting);
   assert.deepEqual(first.waiting, [waits(1)]);
-  const put = "repos/o/r/contents/_stopped/plugin-1-7.json";
-  const at = gh("told-marked", { ...waiting, "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}" });
+  const put = "repos/o/r/contents/_stopped/plugin-1/55.json";
+  const at = gh("told-marked", { ...waiting, [stoppedAt(1)]: JSON.stringify({ sha: "old", content: Buffer.from(waiting[stoppedAt(1)]).toString("base64") }), "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}" });
   const said = run("stops.mjs", [], at, { WAITING: JSON.stringify(first.waiting) });
   assert.equal(said.status, 0, said.stderr);
   const kept = JSON.parse(Buffer.from(logged(at)[0][2].content, "base64"));
-  assert.deepEqual([kept.head, kept.told, kept.over], [EARLIER, HEAD, false]);
+  assert.deepEqual([kept.head, kept.told, kept.at], [EARLIER, [EARLIER, HEAD], hoursBefore(5)]);
   const again = round("told-again", { ...waiting, [stoppedAt(1)]: JSON.stringify(kept) });
   assert.deepEqual([again.started, again.waiting], [[], null]);
 });
@@ -1376,7 +1420,7 @@ test("one asked by its number still waits for its label, and for its own check t
   const bare = forced("forced-unlabelled", "1", { ...offering([1, 55]), [events(1)]: [] });
   assert.deepEqual([bare.status, bare.started], [1, 0]);
   assert.match(bare.said, /a moderator has to let its first version run/);
-  const itself = { ...offering([1, 55]), [RUNS]: `in_progress ${hoursBefore(1)} plugin-1 ${HEAD} ${rules()} 55\n` };
+  const itself = { ...offering([1, 55]), [RUNS]: `in_progress ${hoursBefore(1)} plugin-1 ${HEAD} ${rules()} 55 1\n` };
   const running = forced("forced-running", "1", itself);
   assert.deepEqual([running.status, running.started], [1, 0]);
   assert.match(running.said, /it is being checked/);
@@ -1455,8 +1499,8 @@ test("the result names what it judged, and a check that never told is not a pass
   const report = { class: "risky", print: "p", size: "12", checks: checked(needing()) };
   const { result, body } = told("told", {}, report, { [RESULT]: JSON.stringify({ sha: "old" }) });
   assert.equal(body.sha, "old");
-  assert.deepEqual([result.repositoryId, result.accountId], [7, 55]);
-  assert.match(resultAt(result), /^kanban\/[0-9a-f]{64}-a{40}-7-55\.json$/);
+  assert.deepEqual([result.repositoryId, result.accountId, result.proposal], [7, 55, 7]);
+  assert.match(resultAt(result), /^kanban\/[0-9a-f]{64}-a{40}-7-55-7\.json$/);
   assert.equal(body.branch, "results");
   const { v, id, version, manifest, commit, tisty, verdict: outcome, class: riskiest, print, size, run: at } = result;
   assert.deepEqual(
@@ -1500,7 +1544,7 @@ test("the result says why a moderator has to approve it, and nothing when its ru
     [`GET repos/rgment-dev/Tisty/commits/${last}/pulls`]: `6 ${last} ${HEAD} 66\n`,
   };
   const why = (name, more = {}, answers = history, riskiest = "risky") => {
-    const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", [`PUT repos/o/r/contents/_stopped/kanban-7.json`]: "{}", [contents("manifest", HEAD)]: MANIFEST, ...answers });
+    const at = gh(name, { "GET repos/o/r/git/ref/heads/results": "{}", [`PUT ${put}`]: "{}", [`PUT repos/o/r/contents/_stopped/kanban/55.json`]: "{}", [contents("manifest", HEAD)]: MANIFEST, ...answers });
     const from = join(at, "report.json");
     writeFileSync(from, JSON.stringify(riskiest ? { class: riskiest, checks: checked(needing()) } : { checks: [] }));
     const said = run("result.mjs", [from], at, { ...env, RISKS_PRINT: PRINTED, ...more });
@@ -1523,6 +1567,33 @@ const [ORDERS, CASE] = ["f".repeat(40), caseAt({ id: "kanban", version: "1.1.0" 
 const CLEAN = { moderator: false, said: "it found nothing", print: PRINTED, orders: ORDERS, case: null };
 const RISKY = { moderator: true, said: "a person has to look", print: PRINTED, orders: ORDERS, case: CASE };
 const came = (more = {}) => ({ ID: "kanban", VERSION: "1.1.0", RISKS: "passed", RISKS_SAID: "said", RISKS_MODERATOR: "false", RISKS_PRINT: PRINTED, RISKS_ORDERS: ORDERS, ...more });
+
+test("a result that passed stands once its version is in main, whatever a later reading says", onUnix, () => {
+  const merged = {
+    [RESULT]: JSON.stringify({ sha: "old", content: "", verdict: "passed", tisty: COMMIT }),
+    [contents("manifest", "main")]: MANIFEST,
+    "GET repos/rgment-dev/Tisty/commits/main": { sha: LASTLY },
+    [LAST_MERGE]: `${LASTLY}\n`,
+    [`GET repos/rgment-dev/Tisty/commits/${LASTLY}/pulls`]: `7 ${LASTLY} ${HEAD} 55\n`,
+    [contents("manifest", LASTLY)]: MANIFEST,
+    [contents("source", LASTLY)]: JSON.stringify({ commit: COMMIT, repositoryId: 7, accountId: 55 }),
+  };
+  const later = [{}, { RISKS_MODERATOR: "true" }, { RISKS: "" }, { VERDICT: "failed", SAID: "that version was published already: a change needs a new one" }];
+  for (const [at, more] of later.entries()) {
+    const { status, puts } = telling(`merged-${at}`, more, merged);
+    assert.deepEqual([status, puts], [0, []], JSON.stringify(more));
+  }
+  const puts = (name, more, env = {}) => {
+    const came = telling(name, env, { ...merged, ...more });
+    assert.equal(came.status, 0, came.stderr);
+    return came.puts.length;
+  };
+  const other = { [contents("source", LASTLY)]: JSON.stringify({ commit: "c".repeat(40), repositoryId: 7, accountId: 55 }) };
+  assert.equal(puts("merged-another", other), 1);
+  assert.equal(puts("merged-stopped-another", other, { RISKS_MODERATOR: "true" }), 2);
+  assert.equal(puts("merged-none", { [contents("manifest", "main")]: undefined }), 1);
+  assert.equal(puts("merged-by-hand", { [RESULT]: JSON.stringify({ sha: "old", content: "", verdict: "failed", tisty: rules() }) }), 1);
+});
 
 test("the result says which version it was compared with, and nothing when none was looked for", onUnix, () => {
   const of = (name, BEFORE, BEFORE_VERSION = "", BEFORE_COMMIT = "") => {
@@ -1563,10 +1634,12 @@ test("what is told of a reading is its print, its orders and where its case is, 
   assert.equal(CASE, "https://github.com/rgment-dev/tisty-plugins-review/issues?q=in%3Atitle%20%22kanban%201.1.0%22");
 });
 
-const shownFor = { ID: "kanban", MANIFEST: PROPOSED.manifest, COMMIT, REPOSITORY_ID: "7", ACCOUNT_ID: "55" };
+const shownFor = { ACCOUNT: "ana", ID: "kanban", MANIFEST: PROPOSED.manifest, COMMIT, REPOSITORY_ID: "7", ACCOUNT_ID: "55" };
 const NOTICED = { count: 0, first: [] };
+const LAST_MERGE = "GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/ana/kanban&per_page=1";
+const SHOWN = "c".repeat(40);
 const show = (name, result, more = {}) => {
-  const at = gh(name, result === undefined ? {} : { [RESULT]: JSON.stringify(result), ...more });
+  const at = gh(name, { [LAST_MERGE]: `${SHOWN}\n`, [`GET repos/rgment-dev/Tisty/commits/${SHOWN}/pulls`]: `7 ${SHOWN} ${HEAD} 55\n`, ...(result !== undefined && { [RESULT]: JSON.stringify(result) }), ...more });
   const said = run("answers.mjs", [], at, { ...shownFor, GITHUB_STEP_SUMMARY: join(at, "summary") });
   const read = (file) => (existsSync(join(at, file)) ? readFileSync(join(at, file), "utf8") : "");
   return { status: said.status, stderr: said.stderr, summary: read("summary"), output: read("output") };
@@ -1585,6 +1658,17 @@ test("what is shown before it is signed says whether the check stopped it, and w
   assert.equal(none.status, 0, none.stderr);
   assert.equal(none.summary.split("\n")[0], UNSTOPPED);
   assert.equal(none.summary.match(/^None\.$/gm).length, 1);
+});
+
+const OLDER = `GET repos/o/r/contents/${resultAt({ ...PROPOSED, proposal: undefined })}?ref=results`;
+
+test("what is shown is what the pull request that merged it came to, or a result from before they were kept apart", onUnix, () => {
+  const text = (more) => JSON.stringify({ before: null, risks: CLEAN, notices: NOTICED, ...more });
+  const another = { [`GET repos/o/r/contents/${resultAt({ ...PROPOSED, proposal: 8 })}?ref=results`]: text() };
+  assert.notEqual(show("show-another-pull", undefined, another).status, 0);
+  assert.equal(show("show-older", undefined, { [OLDER]: text() }).status, 0);
+  assert.equal(show("show-both", { before: null, risks: RISKY, notices: NOTICED }, { [OLDER]: text() }).summary.split("\n")[0], STOPPED);
+  assert.notEqual(show("show-unmerged", { before: null, risks: CLEAN, notices: NOTICED }, { [LAST_MERGE]: "" }).status, 0);
 });
 
 test("the Tisty that judged it is told only when it is of main", onUnix, () => {
@@ -1634,7 +1718,7 @@ const telling = (name, more = {}, answers = {}, reported_ = {}) => {
   const at = gh(name, {
     "GET repos/o/r/git/ref/heads/results": "{}",
     [`PUT repos/o/r/contents/${resultAt(PROPOSED)}`]: "{}",
-    "PUT repos/o/r/contents/_stopped/kanban-7.json": "{}",
+    "PUT repos/o/r/contents/_stopped/kanban/55.json": "{}",
     [contents("manifest", HEAD)]: MANIFEST,
     ...answers,
   });
@@ -1642,7 +1726,7 @@ const telling = (name, more = {}, answers = {}, reported_ = {}) => {
   writeFileSync(from, JSON.stringify({ class: "medium", checks: checked(needing()), ...reported_ }));
   const said = run("result.mjs", [from], at, env);
   const puts = logged(at).filter(([method]) => method === "PUT");
-  const result = said.status === 0 ? JSON.parse(Buffer.from(puts.at(-1)[2].content, "base64")) : null;
+  const result = said.status === 0 && puts.length > 0 ? JSON.parse(Buffer.from(puts.at(-1)[2].content, "base64")) : null;
   return { status: said.status, stderr: said.stderr, result, puts: puts.map(([, path]) => path) };
 };
 
@@ -1658,7 +1742,7 @@ test("nothing passes that was not read for risks", onUnix, () => {
   }
   const asked = telling("risks-found", { RISKS_MODERATOR: "true" });
   assert.deepEqual([asked.result.verdict, asked.result.moderator, asked.result.risks.case], ["passed", ["risk"], CASE]);
-  assert.deepEqual(asked.puts, ["repos/o/r/contents/_stopped/kanban-7.json", `repos/o/r/contents/${resultAt(PROPOSED)}`]);
+  assert.deepEqual(asked.puts, ["repos/o/r/contents/_stopped/kanban/55.json", `repos/o/r/contents/${resultAt(PROPOSED)}`]);
 });
 
 test("the result carries what was noticed in the source, and null when the report has none", onUnix, () => {
@@ -1675,7 +1759,8 @@ const MAIN_RULES = "GET repos/o/r/rules/branches/main?per_page=100";
 const ENVIRONMENT = "GET repos/o/r/environments/signing";
 const APPROVALS = "GET repos/o/r/actions/runs/900/approvals";
 const PULL_OF = `GET repos/rgment-dev/Tisty/commits/${MERGED}/pulls`;
-const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD]) => `${who} ${state} ${commit}\n`).join("") });
+const [TOLD_AT, AFTERWARDS] = ["2026-07-15T05:00:00.500Z", "2026-07-15T06:00:00Z"];
+const reviews = (...ones) => ({ [REVIEWS]: ones.map(([who, state, commit = HEAD, at = AFTERWARDS]) => `${who} ${state} ${commit} ${at}\n`).join("") });
 const reviewer = { type: "required_reviewers", reviewers: [{ type: "User", reviewer: { id: mario.id } }] };
 const asks = (more) => ({ [ENVIRONMENT]: { can_admins_bypass: false, protection_rules: [reviewer], ...more } });
 const yes = (more, path = APPROVALS) => ({ [path]: [{ state: "approved", user: { id: mario.id }, environments: [{ name: "signing" }], ...more }] });
@@ -1686,8 +1771,8 @@ const signing = (name, { id = "kanban", accountId = 55, author = accountId, asks
   const of = `ana/${id}`;
   const text = JSON.stringify({ id, version: "1.1.0", repository: "https://github.com/ana/kanban", ...(asking.length && { permissions: asking }) });
   const hash = createHash("sha256").update(text).digest("hex");
-  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit, repositoryId: 7, accountId })}?ref=results`;
-  const passed = (more) => JSON.stringify({ verdict: "passed", print: "p", repositoryId: 7, accountId, before: null, pull: PRINTED, risks: CLEAN, notices: NOTICED, ...more });
+  const result = `GET repos/o/r/contents/${resultAt({ id, manifest: hash, commit, repositoryId: 7, accountId, proposal: 7 })}?ref=results`;
+  const passed = (more) => JSON.stringify({ verdict: "passed", print: "p", repositoryId: 7, accountId, before: null, pull: PRINTED, risks: CLEAN, notices: NOTICED, at: TOLD_AT, ...more });
   const manifest = join(write(join(scratch, name), { "manifest.json": text }), "manifest.json");
   const source = (repositoryId, account = accountId, at = commit) => JSON.stringify({ commit: at, repositoryId, accountId: account });
   const merged = `GET repos/rgment-dev/Tisty/commits?sha=main&path=community-plugins/${of}&per_page=1`;
@@ -1919,6 +2004,27 @@ test("a community plugin with a risk is signed only after a moderator's review, 
   assert.deepEqual([kept().moderator, kept().risks], [["risk"], RISKY]);
   const silent = { [result]: passed({ risks: { ...CLEAN, moderator: undefined } }), ...unreviewed };
   assert.match(said(silent, { CLASS: "minimal", SEEN: seen({ before: null, risks: { ...CLEAN, moderator: undefined }, notices: NOTICED }) }), /^x .*no moderator approved/);
+});
+
+test("a stopped version is signed only with a review that came after its stop, and any other with one from before too", onUnix, () => {
+  const { said, passed, result } = signing("risk-in-time");
+  const env = { CLASS: "minimal", SEEN: seen({ before: null, risks: RISKY, notices: NOTICED }) };
+  const early = [mario.id, "APPROVED", HEAD, "2026-07-15T04:00:00Z"];
+  const risky = (more = {}) => ({ [result]: passed({ risks: RISKY, ...more }) });
+  for (const which of [early, [mario.id, "APPROVED", HEAD, "2026-07-15T05:00:00Z"], [mario.id, "APPROVED", HEAD, "null"]]) {
+    assert.match(said({ ...risky(), ...reviews(which) }, env), /^x .*no moderator approved the last commit of pull request 7 since it was stopped/, which[3]);
+  }
+  assert.match(said({ ...risky(), ...reviews(early, [mario.id, "APPROVED"]) }, env), /^approved=--approved\n/);
+  assert.match(said(risky({ at: undefined }), env), /^x .*since it was stopped/);
+  assert.match(said(reviews(early)), /^approved=--approved\n/);
+});
+
+test("what the same two files came to in another pull request signs nothing", onUnix, () => {
+  const { said, passed, result } = signing("another-pull");
+  const [another, older] = [result.replace("-7.json", "-8.json"), result.replace("-7.json", ".json")];
+  assert.match(said({ [result]: undefined, [another]: passed() }), /^x .*-7\.json does not say it passed/);
+  assert.match(said({ [result]: undefined, [older]: passed() }), /^approved=--approved\n/);
+  assert.match(said({ [result]: passed({ verdict: "failed" }), [older]: passed() }), /^x .*does not say it passed/);
 });
 
 test("an official with a risk is signed with the yes of its run", onUnix, () => {

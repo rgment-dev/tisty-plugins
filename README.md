@@ -149,7 +149,7 @@ it is.
 
 | | What | When |
 | :-- | :-- | :-- |
-| 1 | A moderator lets it run, with the label `plugin: run`. **Only for your first version,** or if you change repository or account | When a person sees it |
+| 1 | A moderator lets it run, with the label `plugin: run`. **Only for your first version,** if you change repository or account, or if you neither own the repository nor proposed its last version | When a person sees it |
 | 2 | It waits its turn, and is built and checked | One at a time, from 1:00 to 7:00 in Chile |
 | 3 | If it has to, it waits for [a moderator's approval](#when-a-moderator-has-to-approve) | When a person sees it |
 | 4 | It goes into Tisty by itself | Within some 15 minutes |
@@ -169,7 +169,8 @@ changes: to correct anything, make another version.
 - You do not own the repository, as with an organization's, and did not propose its last
   version either.
 
-The approval is of one commit. If you push another, it needs a new one.
+The approval is of one commit. If you push another, it needs a new one, and so does a
+version that was stopped after it.
 
 ## If it does not pass
 
@@ -188,7 +189,8 @@ get around the check. It is not a verdict on you. A person sees each case.
 2. Correct what you find, raise the version, and do step 3 again. Then bring the new
    `manifest.json` and `source.json` to the same pull request, with another commit, and
    put the new version in its title.
-3. Wait: the new commit runs once a moderator puts the label again.
+3. Wait: the new commit runs once a moderator puts the label again. It is the same in
+   another pull request.
 
 If you find nothing to correct, say so in a comment. A moderator can approve it as it is.
 

@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { seen } from "./answers.mjs";
 import { approvedRun, OFFICIALS, placed, unguarded } from "./officials.mjs";
 import { lastBy, manifestAt, merging, reasons } from "./moderator.mjs";
-import { file, owner, proposed, proposing, resultAt, told, touched } from "./proposed.mjs";
+import { file, isAfter, owner, proposed, proposing, resultAt, toldOnceMerged, touched } from "./proposed.mjs";
 import { asked, askedOnce, elsewhere, estranged, folderOf, isWithdrawn, TISTY } from "./wanted.mjs";
 
 const { ACCOUNT: account, ID: id, VERSION: version, COMMIT: commit, CLASS: riskiest, PRINT: print, SEEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
@@ -25,9 +25,11 @@ if (!merged) stop(`main of Tisty names no plugin ${account}/${id}`);
 const { sha, parents, before } = line(merged, "sha", "parents", "before");
 const one = proposed({ account, id }, sha);
 if (one.version !== version || one.commit !== commit || one.manifest !== manifest) stop("main of Tisty names another version by now: run that one");
-const last = told(one);
+const pull = merging(sha);
+if (!pull) stop("no pull request of Tisty merged it, so nobody approved it");
+const last = toldOnceMerged(one, pull);
 const same = last?.repositoryId === one.repositoryId && last?.accountId === one.accountId;
-if (last?.verdict !== "passed" || !same) stop(`${resultAt(one)} does not say it passed before it was merged`);
+if (last?.verdict !== "passed" || !same) stop(`${resultAt({ ...one, proposal: pull.number })} does not say it passed before it was merged`);
 if (last.print !== print) stop("the package built now is not the one checked before it was merged");
 if (!last.risks || !last.notices || seen(last) !== SEEN) stop("the risks this run showed are not the ones its result tells: start another");
 const { official, why: foreign } = placed(one);
@@ -35,17 +37,17 @@ const why = foreign || elsewhere(one) || estranged(one);
 if (why) stop(why);
 
 const whose = parents === "1" ? owner(one, before) : "changed";
-const pull = merging(sha);
 const earlier = manifestAt(one, before);
+const isStopped = last.risks.moderator !== false;
 const asks = reasons({
   now: manifestAt(one, sha),
   before: earlier,
   whose,
   riskiest,
   accountId: one.accountId,
-  author: pull ? Number(pull.author) : null,
+  author: Number(pull.author),
   lastBy: earlier && lastBy(one, before),
-  risk: last.risks.moderator !== false,
+  risk: isStopped,
 });
 
 function signing(flag, by, said) {
@@ -63,7 +65,6 @@ if (!official && asks.length === 0) {
   const flag = riskiest === "risky" ? "--approved-before" : "";
   signing(flag, [], `${riskiest} permissions, ${earlier ? "and nothing it did not have" : "in a new plugin"}: no one has to approve it`);
 }
-if (!pull) stop("no pull request of Tisty merged it, so nobody approved it");
 const did = proposing(touched(pull.number));
 if (did?.account !== account || did.id !== id) stop(`pull request ${pull.number} did more than propose ${id}`);
 for (const name of ["manifest.json", "source.json"]) {
@@ -72,20 +73,20 @@ for (const name of ["manifest.json", "source.json"]) {
 }
 
 const moderators = new Set(JSON.parse(readFileSync(new URL("../moderators.json", import.meta.url), "utf8")).map((it) => String(it.id)));
-const REVIEW = '.[] | "\\(.user.id) \\(.state) \\(.commit_id)"';
+const REVIEW = '.[] | "\\(.user.id) \\(.state) \\(.commit_id) \\(.submitted_at)"';
 
 function reviewed(its) {
   const no = (why) => ({ why, by: [] });
   const latest = new Map(
     asked(`pulls/${pull.number}/reviews?per_page=100`, REVIEW, TISTY)
-      .map((text) => line(text, "who", "state", "commit"))
+      .map((text) => line(text, "who", "state", "commit", "when"))
       .filter((it) => VERDICTS.has(it.state))
       .map((it) => [it.who, it]),
   );
   const said = [...latest.values()].filter((it) => moderators.has(it.who) && it.who !== pull.author);
   if (said.some((it) => it.state === "CHANGES_REQUESTED")) return no(`a moderator asked for changes in pull request ${pull.number}`);
-  const by = said.filter((it) => it.state === "APPROVED" && it.commit === pull.head).map(({ who }) => ({ where: "review", who: Number(who) }));
-  return its || by.length > 0 ? { why: "", by } : no(`no moderator approved the last commit of pull request ${pull.number}`);
+  const by = said.filter((it) => it.state === "APPROVED" && it.commit === pull.head && (!isStopped || isAfter(it.when, last.at))).map(({ who }) => ({ where: "review", who: Number(who) }));
+  return its || by.length > 0 ? { why: "", by } : no(`no moderator approved the last commit of pull request ${pull.number}${isStopped ? " since it was stopped" : ""}`);
 }
 
 const its = official && pull.author === String(OFFICIALS.accountId);
