@@ -1,0 +1,170 @@
+{
+  "v": 1,
+  "id": "agents",
+  "version": "0.5.11",
+  "commit": "b28160429bf1232f6b17af9117481f381eb0d590",
+  "repository": "rgment-dev/tisty-plugin-agents",
+  "repositoryId": 1510534250,
+  "account": "rgment-dev",
+  "accountId": 10289498,
+  "official": true,
+  "manifest": "d35b483825398e920046bf6213530013a968429974bcdcd0a24901fcfbf77dc5",
+  "sha256": "ad8b50dfa41e8f5b06a9e5d8265a4afd9f7a3e8b1881630221d42633725a78f5",
+  "size": 61967,
+  "print": "3b30a2f339eeb649fa954ed890a208c630e3818fc6098a6742f7504ae7f432cf",
+  "class": "critical",
+  "key": "U0ywePh3KkGTBn2Ur993M97oktIXsOg3pYkFsbZDoV22bikJUQAapIn6",
+  "rules": {
+    "tisty": "7174490b84b48ce3378c58fece2f3e94d650446c",
+    "here": "ffd24db9984a3b48507a6e603446f290f3ea881e"
+  },
+  "checks": [
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-agents/actions/runs/51885628155",
+      "what": "The checks of its own repository on that commit, its tests among them"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)"
+    },
+    {
+      "name": "code",
+      "verdict": "passed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 15 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 64 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket"
+    }
+  ],
+  "proposal": {
+    "number": 1076,
+    "author": 10289498,
+    "head": "c2435899239501c24fbc325ba25a4152744d3bae",
+    "merge": "f58220126170d9514a13e33b8a4e02005f80ea17"
+  },
+  "moderator": [
+    "permission"
+  ],
+  "before": null,
+  "pull": "3e6087bc9b04017ec5f1f2b23eb13456244a6d46ff6f109b2fbb84b1c18fded1",
+  "risks": {
+    "moderator": false,
+    "said": "nothing found",
+    "print": "7688153a4151bc93d12050d765c2dad5468c40e46b8b24d905cab74b40f12e4d",
+    "orders": "e77897e712c8bef36f8c84fb5a5390b9113eafb6",
+    "case": null
+  },
+  "notices": {
+    "count": 9,
+    "first": [
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/skill-head.ts",
+        "line": 17,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/ui/saying/meter.ts",
+        "line": 87,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/ui/saying/meter.ts",
+        "line": 90,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/en.ts",
+        "line": 181,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/en.ts",
+        "line": 363,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/es.ts",
+        "line": 182,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/es.ts",
+        "line": 365,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/fr.ts",
+        "line": 184,
+        "why": "what may be a password or a secret written in the code"
+      },
+      {
+        "rule": "maybe-secret",
+        "file": "src/words/fr.ts",
+        "line": 370,
+        "why": "what may be a password or a secret written in the code"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "where": "signing",
+      "who": 10289498
+    }
+  ],
+  "run": 51896952472,
+  "attempt": 1,
+  "again": false,
+  "at": "2026-12-26T04:37:31.919Z"
+}
