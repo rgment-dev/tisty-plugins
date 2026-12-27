@@ -24,10 +24,13 @@ export function added(kept, one) {
   return isThere ? all : { ...all, tries: [...all.tries, tried] };
 }
 
-function sane({ id, version, head, pull, commit = head }) {
+function isVersion({ id, version }) {
   const same = ofTag(`${id}-v${version}`);
-  const isVersion = same?.id === id && same.version === version;
-  if (!isVersion || ![head, commit].every((one) => COMMIT.test(one)) || !Number.isSafeInteger(pull) || pull < 1) throw new Error("that is no version of a pull request");
+  return same?.id === id && same.version === version;
+}
+
+function sane({ id, version, head, pull, commit = head }) {
+  if (!isVersion({ id, version }) || ![head, commit].every((one) => COMMIT.test(one)) || !Number.isSafeInteger(pull) || pull < 1) throw new Error("that is no version of a pull request");
 }
 
 function noted(review, one) {
@@ -50,6 +53,31 @@ export function answered(review, answers, one) {
   if (!existsSync(kept)) written(kept, text);
   const { risks, asked } = JSON.parse(text);
   if (moderator) noted(review, { ...rest, run, print, risks, asked: asked.map((each) => each.what) });
+}
+
+const steady = (found) => JSON.stringify(found).replace(/\b(of|only) \d+ engines/g, "engines");
+
+export function standing(last, { found, unread }) {
+  const unreadKinds = new Set(unread.map(({ kind }) => kind));
+  const left = last.filter(({ kind }) => unreadKinds.has(kind));
+  return [...left, ...found].sort((one, other) => one.kind.localeCompare(other.kind));
+}
+
+function noteIfNew(path, head, key, now, tried) {
+  const all = existsSync(path) ? json(path) : { v: 1, ...head, tries: [] };
+  const last = all.tries.at(-1)?.[key] ?? [];
+  const next = now(last);
+  if (steady(next) !== steady(last)) written(path, { ...all, tries: [...all.tries, { ...tried, [key]: next }] });
+}
+
+export function reviewed(review, { versions, unread }, tried) {
+  for (const one of versions) {
+    const { id, version } = one;
+    if (!isVersion(one)) throw new Error("that is no version");
+    noteIfNew(join(review, "weekly", id, `${version}.json`), { id, version }, "found", (last) => standing(last, one), tried);
+  }
+  const all = [...unread, ...versions.flatMap(({ id, version, unread: each }) => each.map(({ kind, why }) => `${id} ${version}: ${kind}: ${why}`))].sort();
+  noteIfNew(join(review, "weekly", "_unread.json"), {}, "unread", () => all, tried);
 }
 
 export function delivered(review, message, change) {
@@ -76,6 +104,7 @@ function main([mode, review, answers]) {
     const one = { id, version, pull: Number(PULL), head, repository, commit, run, at, print, moderator: MODERATOR === "true" };
     return delivered(review, `answer: ${id} ${version}`, () => answered(review, answers, one));
   }
+  if (mode === "reviewed") return delivered(review, "review: what is published", () => reviewed(review, json(answers), { run, at }));
   const all = JSON.parse(WAITING);
   return delivered(review, "wait: a new commit of what was stopped", () => {
     for (const one of all) {

@@ -16,6 +16,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    environment: review
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,9 +42,27 @@ jobs:
         if: steps.fetch.outputs.offered == 'true'
         run: |
           cargo build --release --locked
-          target/release/tisty-directory open "$RUNNER_TEMP/review/directory.json" "$RUNNER_TEMP/review/packages" \
-            --keys main/crates/tisty-plugin/keys >"$RUNNER_TEMP/review/offered.json"
-      - if: steps.fetch.outputs.offered == 'true'
+          cd "$RUNNER_TEMP/review"
+          "$GITHUB_WORKSPACE/target/release/tisty-directory" open directory.json packages \
+            --keys "$GITHUB_WORKSPACE/main/crates/tisty-plugin/keys" >offered.json 2>said.txt || mv said.txt refused.txt
+      - id: read
+        if: steps.fetch.outputs.offered == 'true'
         env:
           VIRUSTOTAL_KEY: ${{ secrets.VIRUSTOTAL_KEY }}
         run: node scripts/review.mjs read "$RUNNER_TEMP/review"
+      - if: steps.fetch.outputs.offered == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rgment-dev/tisty-plugins-review
+          ref: main
+          path: cases
+          ssh-key: ${{ secrets.REVIEW_WRITE_KEY }}
+          persist-credentials: true # zizmor: ignore[artipacked]
+      - if: steps.fetch.outputs.offered == 'true'
+        env:
+          RUN: ${{ github.run_id }}
+        run: node scripts/cases.mjs reviewed cases "$RUNNER_TEMP/review/told.json"
+      - if: steps.fetch.outputs.offered == 'true' && steps.read.outputs.clean != 'true'
+        run: |
+          echo "x  there is something for the owner to look at, told in private"
+          exit 1
