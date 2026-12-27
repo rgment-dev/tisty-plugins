@@ -1,0 +1,81 @@
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/minisign
+      - /.github/actions/tisty
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      ci:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      ci-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    # It moves by hand, together with tisty.commit.
+    ignore:
+      - dependency-name: tisty-plugin
+    groups:
+      rust:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      rust-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    # @typescript-eslint/parser reads TypeScript below 6.1 only.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
+    groups:
+      npm:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      npm-major:
+        patterns:
+          - "*"
+        update-types:
+          - major
