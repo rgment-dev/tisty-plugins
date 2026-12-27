@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { added, caseAt } from "./cases.mjs";
@@ -201,4 +202,145 @@ test("a commit of the source that is no commit is refused", () => {
 
 test("an odd id is refused when no case is asked for too", () => {
   probe({ ID: "../out", MODERATOR: "false" }, "ID=../out MODERATOR=false");
+});
+
+const weekly = (it, report, run = "900") => {
+  write(it.at, { "told.json": report });
+  return cases(["reviewed", it.review, join(it.at, "told.json")], { RUN: run });
+};
+const stops = (ran) => ({ kind: "antivirus", said: `1 of ${ran} engines stop it`, lines: [] });
+const known = { kind: "vulnerabilities", said: "its lockfile has known vulnerabilities", lines: ["a 1.0.0"] };
+const version = (found = [], unread = []) => ({ id: "kanban", version: "1.1.0", found, unread });
+const report = (...versions) => ({ versions, unread: [] });
+const WEEKLY = "weekly/kanban/1.1.0.json";
+const UNREAD = "weekly/_unread.json";
+
+test("what the weekly review finds is kept by version, with its run", () => {
+  const it = world();
+  ok(weekly(it, report(version([stops(70)]))));
+  assert.deepEqual(all(it), ["README.md", WEEKLY]);
+  assert.equal(last(it)[0], "review: what is published");
+  const { tries, ...one } = kept(it, WEEKLY);
+  assert.deepEqual(one, { v: 1, id: "kanban", version: "1.1.0" });
+  const [{ at, ...tried }] = tries;
+  assert.ok(Date.parse(at) > 0);
+  assert.deepEqual(tried, { run: "900", found: [stops(70)] });
+});
+
+test("the same finding another week writes nothing, however many engines ran", () => {
+  const it = world();
+  ok(weekly(it, report(version([stops(70), known]))));
+  ok(weekly(it, report(version([stops(70), known])), "901"));
+  ok(weekly(it, report(version([known, stops(68)])), "902"));
+  assert.equal(commits(it), 2);
+  assert.equal(kept(it, WEEKLY).tries.length, 1);
+});
+
+test("a new finding adds a try to its version", () => {
+  const it = world();
+  ok(weekly(it, report(version([stops(70)]))));
+  ok(weekly(it, report(version([stops(70), known])), "901"));
+  assert.equal(commits(it), 3);
+  assert.deepEqual(kept(it, WEEKLY).tries.map(({ run, found }) => [run, found]), [["900", [stops(70)]], ["901", [stops(70), known]]]);
+});
+
+test("what was not read this time stands as it was told", () => {
+  const it = world();
+  ok(weekly(it, report(version([stops(70), known]))));
+  const before = kept(it, WEEKLY);
+  ok(weekly(it, report(version([known], [{ kind: "antivirus", why: "only 3 engines read it" }])), "901"));
+  assert.deepEqual(kept(it, WEEKLY), before);
+  assert.deepEqual(kept(it, UNREAD).tries.at(-1).unread, ["kanban 1.1.0: antivirus: only 3 engines read it"]);
+});
+
+test("when all was read and nothing is found any more, a try says so", () => {
+  const it = world();
+  ok(weekly(it, report(version([stops(70)]))));
+  ok(weekly(it, report(version()), "901"));
+  assert.deepEqual(kept(it, WEEKLY).tries.at(-1).found, []);
+  ok(weekly(it, report(version()), "902"));
+  assert.equal(commits(it), 3);
+});
+
+test("a clean version with no history writes nothing", () => {
+  const it = world();
+  ok(weekly(it, report(version())));
+  assert.equal(commits(it), 1);
+  assert.deepEqual(all(it), ["README.md"]);
+});
+
+test("what could not be read is kept once, apart from the versions", () => {
+  const it = world();
+  const unread = { versions: [version([], [{ kind: "antivirus", why: "only 3 engines read it" }])], unread: ["gantt 2.0.0: the pinned Tisty does not show it"] };
+  ok(weekly(it, unread));
+  const again = { ...unread, versions: [version([], [{ kind: "antivirus", why: "only 5 engines read it" }])] };
+  ok(weekly(it, again, "901"));
+  assert.equal(commits(it), 2);
+  assert.deepEqual(all(it), ["README.md", UNREAD]);
+  assert.deepEqual(kept(it, UNREAD).tries.map(({ unread }) => unread), [["gantt 2.0.0: the pinned Tisty does not show it", "kanban 1.1.0: antivirus: only 3 engines read it"]]);
+});
+
+test("an odd id or version of the review is refused, delivers nothing and is not said", () => {
+  for (const odd of [{ id: "../out" }, { version: "../out" }]) {
+    const it = world();
+    const said = weekly(it, report(version([stops(70)]), { ...version([known]), ...odd }));
+    refused(said, JSON.stringify(odd));
+    assert.equal(commits(it), 1);
+    for (const at of [join(it.review, "out"), join(it.review, "weekly", "out.json"), join(it.at, "out")]) assert.equal(existsSync(at), false, at);
+  }
+});
+
+const PUBLIC_WORDS = /kanban|1\.1\.0|antivirus|vulnerab|engines|lockfile|scanner|docker/i;
+const PRIVATE = "x  the private repository could not be written\n";
+const reviewing = (report, { isPushing = true } = {}) => {
+  const it = world();
+  if (!isPushing) git(it.review, "remote", "set-url", "--push", "origin", join(it.at, "nowhere.git"));
+  write(it.at, { "told.json": report, summary: "" });
+  const said = cases(["reviewed", it.review, join(it.at, "told.json")], { GITHUB_STEP_SUMMARY: join(it.at, "summary") });
+  assert.equal(readFileSync(join(it.at, "summary"), "utf8"), "");
+  return said;
+};
+const saysTheSame = (finding, unread) => {
+  for (const [isPushing, expected] of [[true, { status: 0, stdout: "ok\n", stderr: "" }], [false, { status: 1, stdout: "", stderr: PRIVATE }]]) {
+    const [one, other] = [finding, unread].map((report) => reviewing(report, { isPushing }));
+    assert.deepEqual(one, expected);
+    assert.deepEqual(other, one);
+  }
+};
+
+test("what the weekly review says in public is the same for a finding and for what was not read", () => {
+  saysTheSame(report(version([stops(70), known])), report(version([], [{ kind: "antivirus", why: "only 3 engines read it" }])));
+});
+
+const onUnix = { skip: process.platform === "win32" && "a script cannot stand for docker.exe on Windows" };
+const scannedWith = (code) => {
+  const at = join(scratch, `scanned-${code}`);
+  const sha256 = createHash("sha256").update("a package").digest("hex");
+  const entries = [{ id: "kanban", versions: [{ version: "1.1.0", sha256 }] }];
+  write(at, {
+    "bin/docker": `#!/bin/sh\necho "lockfile of kanban 1.1.0"\necho "docker could not scan kanban 1.1.0" >&2\nexit ${code}\n`,
+    "offered.json": { entries },
+    "directory.json": { directory: { body: JSON.stringify({ said: { entries } }) } },
+    "missing.json": {},
+    "locks/kanban 1.1.0.json": {},
+    "packages/kanban-1.1.0.zip": "a package",
+    output: "",
+    summary: "",
+  });
+  chmodSync(join(at, "bin/docker"), 0o755);
+  const env = { ...process.env, PATH: `${join(at, "bin")}${delimiter}${process.env.PATH}`, VIRUSTOTAL_KEY: "", GITHUB_OUTPUT: join(at, "output"), GITHUB_STEP_SUMMARY: join(at, "summary") };
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("review.mjs", import.meta.url)), "read", at], { encoding: "utf8", env });
+  const [output, summary, told] = ["output", "summary", "told.json"].map((name) => readFileSync(join(at, name), "utf8"));
+  return { said: { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, output, summary }, told: JSON.parse(told) };
+};
+
+test("reading a version says the same in public whether something was found or could not be read", onUnix, () => {
+  const [finding, unread] = [1, 127].map(scannedWith);
+  assert.deepEqual(finding.told.versions[0].found.map(({ kind }) => kind), ["vulnerabilities"]);
+  assert.deepEqual(unread.told.versions[0].found, []);
+  assert.deepEqual(unread.told.versions[0].unread.map(({ kind }) => kind), ["vulnerabilities", "antivirus"]);
+  assert.deepEqual(unread.said, finding.said);
+  assert.deepEqual([finding.said.status, finding.said.output, finding.said.summary], [0, "clean=false\n", ""]);
+  assert.doesNotMatch(finding.said.stdout + finding.said.stderr, PUBLIC_WORDS);
+  saysTheSame(finding.told, unread.told);
 });

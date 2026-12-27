@@ -29,7 +29,7 @@ Each step of a workflow is a script, so it also runs outside of one.
 | `ran.mjs` | Asks GitHub what ran on its commit in its own repository, and how it ended. Takes `REPOSITORY`, `REPOSITORY_ID` and `COMMIT` |
 | `code.mjs`, `risks.mjs` | Read its source, by fixed rules and with DeepSeek. [source.md](source.md) says how |
 | `answers.mjs` | Shows who has to approve a version whether it was stopped, and where its private case is |
-| `cases.mjs answered \| waiting` | Keeps in the private repository what was answered, and the case of what was stopped |
+| `cases.mjs answered \| waiting \| reviewed` | Keeps in the private repository what was answered, the case of what was stopped, and what the weekly review found |
 | `stops.mjs` | Keeps on `results` which plugin is stopped, of which account, at which commit and since when |
 | `antivirus.mjs <package.zip> [--required]` | Has VirusTotal read it. Takes `VIRUSTOTAL_KEY` |
 | `review.mjs fetch \| read <folder>` | Brings what the index offers today, and has each version read again |
@@ -144,12 +144,21 @@ Each step of a workflow is a script, so it also runs outside of one.
 - What is known changes after a version is published, so each week every version the
   signed index offers is read again by the antivirus, and its lockfile, at the commit its
   record names, by OSV-Scanner.
-- It withdraws nothing and has no token that writes: it fails and names the plugin and the
-  version, and the owner decides. What could not be read fails too, and is never told as
-  read. Only with no index published, or an empty one, there is nothing to say.
+- It withdraws nothing and has no token that writes here: it fails, and the owner decides.
+  What could not be read fails too, and is never told as read. Only with no index
+  published, or an empty one, there is nothing to say.
+- What a public run says is public, so it fails with the same words whatever it was, and
+  names no plugin. The plugin, the version and the cause go to the private repository,
+  which opens an issue for each version, and one for all that could not be read.
+- It is told once: another week that finds the same writes nothing. The number of engines
+  that ran is no news, and what was not read this time stands as it was told.
+- The lockfiles go first, since they take seconds and the antivirus takes minutes. One
+  that stops answering is not asked again that week, or waiting for it would take the
+  time of the rest.
+- The newest version of each plugin goes before any older one, so what does not fit is old.
 - One key of VirusTotal serves this and the proposals, so it reads one version after
-  another, and on a day and hour the queue of proposals does not run. Each takes a few
-  minutes: past five hours, what is left is told as not read.
+  another, and on a day and hour the queue of proposals does not run. Past four hours and
+  a half, what is left is told as not read.
 
 ### Checking
 

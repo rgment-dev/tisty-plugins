@@ -50,7 +50,7 @@ GitHub makes one with no protection for a job that names one that is not there.
 
 | | `signing` | `community` | `review` |
 | :-- | :-- | :-- | :-- |
-| What it is for | Signing Tisty's own plugins | Signing the index and the plugins of others | Having DeepSeek read a proposal |
+| What it is for | Signing Tisty's own plugins | Signing the index and the plugins of others | Having DeepSeek read a proposal, and telling in private what the weekly review found |
 | *Required reviewers* | You | None: it goes out by itself | None |
 | *Prevent self-review* | Off, or you could not approve what you publish | | |
 | *Allow administrators to bypass configured protection rules* | Off | Off | Off |

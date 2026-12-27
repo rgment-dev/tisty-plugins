@@ -2367,7 +2367,7 @@ test("the signing secrets reach only the jobs that sign, each in its environment
       if (/_PQ_SIGNING_|TISTY_SIGNING|^ {4}environment:/m.test(text)) reaching.push(`${name} ${job}`);
     }
   }
-  assert.deepEqual(reaching.sort(), ["index.yml sign", "plugin.yml sign", "proposal.yml risks", "proposals.yml waiting"]);
+  assert.deepEqual(reaching.sort(), ["index.yml sign", "plugin.yml sign", "proposal.yml risks", "proposals.yml waiting", "review.yml review"]);
   for (const [asking, secrets] of [[jobsOf("proposal.yml").risks, ["REVIEW_READ_KEY", "DEEPSEEK_KEY", "REVIEW_WRITE_KEY"]], [jobsOf("proposals.yml").waiting, ["REVIEW_WRITE_KEY"]]]) {
     assert.match(asking, /^ {4}environment: review$/m);
     assert.deepEqual([...asking.matchAll(/secrets\.(\w+)/g)].map(([, name]) => name), secrets);
@@ -2450,7 +2450,7 @@ test("the verdict is taken only when the job that asks ended well, its case deli
   for (const one of steps.slice(-2)) assert.match(one, /^if: \$\{\{ !cancelled\(\) && steps\.kept\.outcome == 'success' \}\}\n/);
 });
 
-test("the key that writes is only in the two checkouts meant for it, each under the environment of the review", () => {
+test("the key that writes is only in the three checkouts meant for it, each under the environment of the review", () => {
   const holding = readdirSync(here(".github/workflows")).flatMap((name) =>
     Object.entries(jobsOf(name)).flatMap(([job, body]) =>
       stepsOf(body)
@@ -2462,9 +2462,9 @@ test("the key that writes is only in the two checkouts meant for it, each under 
         }),
     ),
   );
-  assert.deepEqual(holding.sort(), ["proposal.yml risks", "proposals.yml waiting"]);
+  assert.deepEqual(holding.sort(), ["proposal.yml risks", "proposals.yml waiting", "review.yml review"]);
   const mentions = readdirSync(here(".github/workflows")).flatMap((name) => readFileSync(here(`.github/workflows/${name}`), "utf8").match(/REVIEW_WRITE_KEY/g) ?? []);
-  assert.equal(mentions.length, 2);
+  assert.equal(mentions.length, 3);
   const steps = stepsOf(jobsOf("proposal.yml").risks);
   assert.ok(steps.findIndex((one) => one.includes("REVIEW_WRITE_KEY")) > steps.findIndex((one) => one.includes("DEEPSEEK_KEY")));
 });
