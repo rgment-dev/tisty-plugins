@@ -1,0 +1,191 @@
+{
+  "v": 1,
+  "id": "diagrams",
+  "version": "0.1.8",
+  "manifest": "ad5eebfbf2347f203a220c89d56cfa0d99dad1a0e665820aa774a199e95420ed",
+  "commit": "419913be6816bbe45f49dca0c8eb96dc11787c54",
+  "repositoryId": 1510534500,
+  "accountId": 10289498,
+  "proposal": 1219,
+  "tisty": "e5610790ff03bf4f1ea58db7b0d2745d0cdb3518",
+  "before": null,
+  "pull": null,
+  "verdict": "failed",
+  "owner": "new",
+  "class": "medium",
+  "moderator": [],
+  "risks": null,
+  "notices": {
+    "count": 13,
+    "first": [
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/journey.ts",
+        "line": 1,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/journey.ts",
+        "line": 3,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/figure.ts",
+        "line": 47,
+        "why": "puts HTML in the page"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/studio/Canvas.tsx",
+        "line": 52,
+        "why": "puts HTML in the page"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 110,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 236,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 237,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 241,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowing.ts",
+        "line": 222,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowstyles.ts",
+        "line": 34,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowstyles.ts",
+        "line": 40,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/mindmap.ts",
+        "line": 126,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/picture.ts",
+        "line": 97,
+        "why": "a pattern that a long text makes slow"
+      }
+    ]
+  },
+  "print": "1b2eb9a921e63d888d89cb2305c9ca6628f04f534fdbfa53833c0d69b96add01",
+  "size": 248003,
+  "checks": [
+    {
+      "name": "source",
+      "verdict": "passed",
+      "said": "",
+      "what": "The version is new, and its tag in the author's repository names the commit",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-diagrams/actions/runs/52199238997",
+      "what": "The checks of its own repository on that commit, its tests among them",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "code",
+      "verdict": "failed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 47 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 66 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    },
+    {
+      "name": "risks",
+      "verdict": "unfinished",
+      "said": "",
+      "what": "Its source and what it says of itself, by an automatic check, for a person to decide",
+      "url": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680"
+    }
+  ],
+  "run": "https://github.com/rgment-dev/tisty-plugins/actions/runs/52214789680",
+  "at": "2026-12-28T03:20:17.033Z"
+}
