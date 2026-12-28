@@ -372,6 +372,27 @@ test("the antivirus waits for its answer, and with none it never says clean", as
   assert.equal((await with_("", busy)).verdict, "unfinished");
 });
 
+test("a conflict of the antivirus is asked again after the same wait, and fails once no try is left", async () => {
+  const asking = async (...answers) => {
+    const waits = [];
+    let times = 0;
+    const ask = async () => {
+      times += 1;
+      return answers.length > 1 ? answers.shift() : answers[0];
+    };
+    const wait = async (ms) => waits.push(ms);
+    return { ...(await scanned(Buffer.from("zip"), "k", { ask, wait })), waits, times };
+  };
+  const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
+  const conflict = { ok: false, status: 409 };
+  const clean = await asking(conflict, conflict, ok({ id: "a" }), ok({ attributes: { status: "completed", stats: { undetected: 60 } } }));
+  assert.deepEqual(clean, { verdict: "passed", said: "none of 60 engines says a thing against it", waits: [60_000, 60_000, 60_000], times: 4 });
+  const [never, busy] = [await asking(conflict), await asking({ ok: false, status: 429 })];
+  assert.deepEqual([never.verdict, never.said], ["unfinished", "VirusTotal answered 409"]);
+  assert.ok(never.times > 1);
+  assert.deepEqual([never.times, never.waits], [busy.times, busy.waits]);
+});
+
 test("only a pull request that touches the two files of one plugin proposes it", () => {
   const of = (...paths) => proposing(paths.map((path) => ({ status: "added", path })));
   const at = (path) => `community-plugins/${path}`;
