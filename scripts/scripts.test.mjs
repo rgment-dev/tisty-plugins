@@ -376,7 +376,8 @@ test("a conflict of the antivirus is asked again after the same wait, and fails 
   const asking = async (...answers) => {
     const waits = [];
     let times = 0;
-    const ask = async () => {
+    const ask = async (url) => {
+      if (/files\/[0-9a-f]{64}$/.test(url)) return { ok: false, status: 404 };
       times += 1;
       return answers.length > 1 ? answers.shift() : answers[0];
     };
@@ -391,6 +392,46 @@ test("a conflict of the antivirus is asked again after the same wait, and fails 
   assert.deepEqual([never.verdict, never.said], ["unfinished", "VirusTotal answered 409"]);
   assert.ok(never.times > 1);
   assert.deepEqual([never.times, never.waits], [busy.times, busy.waits]);
+});
+
+test("a package the antivirus already has is judged by its own report, once it is recent and no longer changes", async () => {
+  const bytes = Buffer.from("zip");
+  const own = createHash("sha256").update(bytes).digest("hex");
+  const today = 1_800_000_000;
+  const report = (more) => ({ sha256: own, last_analysis_date: today, last_analysis_stats: { undetected: 60 }, ...more });
+  const told = (attributes) => ({ ok: true, status: 200, json: async () => ({ data: { attributes } }) });
+  const asking = async (...reports) => {
+    const [asked, waits] = [[], []];
+    const ask = async (url) => {
+      asked.push(url.split("/v3/")[1]);
+      if (asked.at(-1) === "files") return { ok: false, status: 409 };
+      return reports.length > 1 ? reports.shift() : reports[0];
+    };
+    return { ...(await scanned(bytes, "k", { ask, wait: async (ms) => waits.push(ms), now: () => today * 1000 })), asked, waits };
+  };
+  const clean = await asking(told(report()));
+  assert.deepEqual([clean.verdict, clean.waits], ["passed", [60_000]]);
+  assert.deepEqual(clean.asked, ["files", `files/${own}`, "files", `files/${own}`]);
+  const stopped = await asking(told(report({ last_analysis_stats: { malicious: 1, undetected: 59 } })));
+  assert.deepEqual([stopped.verdict, stopped.said], ["failed", "1 of 60 engines stop it"]);
+  const growing = await asking(told(report({ last_analysis_stats: { undetected: 40 } })), told(report({ last_analysis_stats: { undetected: 58, malicious: 2 } })));
+  assert.equal(growing.verdict, "failed");
+  assert.equal(growing.waits.length, 2);
+  const unfit = {
+    "another file": told(report({ sha256: "0".repeat(64) })),
+    "no name": told(report({ sha256: undefined })),
+    "too few engines": told(report({ last_analysis_stats: { undetected: 29 } })),
+    "no engines": told(report({ last_analysis_stats: undefined })),
+    "an old one": told(report({ last_analysis_date: today - 2 * 86_400 })),
+    "no date": told(report({ last_analysis_date: undefined })),
+    "no attributes": told(undefined),
+    "not json": { ok: true, status: 200, json: async () => JSON.parse("<") },
+    "not there": { ok: false, status: 404 },
+  };
+  for (const [what, answer] of Object.entries(unfit)) {
+    const { verdict: came, said, waits } = await asking(answer);
+    assert.deepEqual([came, said, waits.length], ["unfinished", "VirusTotal answered 409", 24], what);
+  }
 });
 
 test("only a pull request that touches the two files of one plugin proposes it", () => {
