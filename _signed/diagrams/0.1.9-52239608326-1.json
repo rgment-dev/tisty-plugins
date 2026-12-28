@@ -1,0 +1,192 @@
+{
+  "v": 1,
+  "id": "diagrams",
+  "version": "0.1.9",
+  "commit": "3e1c3a24a2e58fa50efa342ecfec09f331abc60b",
+  "repository": "rgment-dev/tisty-plugin-diagrams",
+  "repositoryId": 1510534500,
+  "account": "rgment-dev",
+  "accountId": 10289498,
+  "official": true,
+  "manifest": "5026d5949352592d60ef179603f41f56185813c74e6c9ee50c769a5f62d90eb1",
+  "sha256": "e18821bf49202b9ea22724192a883ba8188fb13a206e57a62ee71b79f8af04b4",
+  "size": 247999,
+  "print": "bf5944474955a7745d269ee414b7bbaec077b959eadcdf9fed155e753effdf50",
+  "class": "medium",
+  "key": "U0ywePh3KkGTBn2Ur993M97oktIXsOg3pYkFsbZDoV22bikJUQAapIn6",
+  "rules": {
+    "tisty": "e5610790ff03bf4f1ea58db7b0d2745d0cdb3518",
+    "here": "66b19425538a8194c3ec92527c31a3270196ee5c"
+  },
+  "checks": [
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-diagrams/actions/runs/52217960959",
+      "what": "The checks of its own repository on that commit, its tests among them"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)"
+    },
+    {
+      "name": "code",
+      "verdict": "passed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 47 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 66 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket"
+    }
+  ],
+  "proposal": {
+    "number": 1219,
+    "author": 10289498,
+    "head": "87c17a605ba94461503a4fe822ab9a0db0486014",
+    "merge": "4aaacac74a981142f2d09fcd838eef224239fa21"
+  },
+  "moderator": [],
+  "before": null,
+  "pull": "944090ff9236744bbf0a256fa5e7d7d01aa407033817a6ba737853ff490e1b26",
+  "risks": {
+    "moderator": false,
+    "said": "nothing found",
+    "print": "2dc298a999e45e16a4b5c45f24d65c5bd0fdbf884745b311b59492726b30c05e",
+    "orders": "65a7ef4e20afc716982556beed93edc4d6d22281",
+    "case": null
+  },
+  "notices": {
+    "count": 13,
+    "first": [
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/journey.ts",
+        "line": 1,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/journey.ts",
+        "line": 3,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/figure.ts",
+        "line": 47,
+        "why": "puts HTML in the page"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/studio/Canvas.tsx",
+        "line": 52,
+        "why": "puts HTML in the page"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 110,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 236,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 237,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flow.ts",
+        "line": 241,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowing.ts",
+        "line": 222,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowstyles.ts",
+        "line": 34,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/flowstyles.ts",
+        "line": 40,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/mindmap.ts",
+        "line": 126,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/ui/studio/picture.ts",
+        "line": 97,
+        "why": "a pattern that a long text makes slow"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "where": "signing",
+      "who": 10289498
+    }
+  ],
+  "run": 52239608326,
+  "attempt": 1,
+  "again": false,
+  "at": "2026-12-28T10:49:48.768Z"
+}
