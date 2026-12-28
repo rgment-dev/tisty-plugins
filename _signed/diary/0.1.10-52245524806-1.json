@@ -1,0 +1,134 @@
+{
+  "v": 1,
+  "id": "diary",
+  "version": "0.1.10",
+  "commit": "b962b1d396d7817e9bd9c4f045feab9b664c213d",
+  "repository": "rgment-dev/tisty-plugin-diary",
+  "repositoryId": 1510534372,
+  "account": "rgment-dev",
+  "accountId": 10289498,
+  "official": true,
+  "manifest": "8f2425117290eec8fa4161d0d060b9db7439fc26dd00786e0562d8e348721578",
+  "sha256": "639e3ed68b2e813baffe24cff1357c83b5bd147ca94b7d3f2f60f4a577fb345f",
+  "size": 31145,
+  "print": "4083459409bf7e27f3315a1c8c2d64e7f0760bb6d1206ea5991e5972ec12bf8a",
+  "class": "risky",
+  "key": "U0ywePh3KkGTBn2Ur993M97oktIXsOg3pYkFsbZDoV22bikJUQAapIn6",
+  "rules": {
+    "tisty": "e5610790ff03bf4f1ea58db7b0d2745d0cdb3518",
+    "here": "fea8a779a0b6b1ee4b8039e14296f4ef05e562b6"
+  },
+  "checks": [
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-diary/actions/runs/52206764896",
+      "what": "The checks of its own repository on that commit, its tests among them"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)"
+    },
+    {
+      "name": "code",
+      "verdict": "passed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 3 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 65 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket"
+    }
+  ],
+  "proposal": {
+    "number": 1220,
+    "author": 10289498,
+    "head": "60719d640cd775070c7ec8ef19b4bc1a44fff008",
+    "merge": "f370a69a312e8b6d969f31c7269b52e8f41afe1a"
+  },
+  "moderator": [
+    "permission"
+  ],
+  "before": null,
+  "pull": "6946c3588f1bbbf91fb4120d10e730905675b64e19177bb3ac17bbab6bf912e7",
+  "risks": {
+    "moderator": false,
+    "said": "nothing found",
+    "print": "29d960098d8d83f85112d40ca245083b1c86cfe1c5e9de28499e3ededa275adf",
+    "orders": "65a7ef4e20afc716982556beed93edc4d6d22281",
+    "case": null
+  },
+  "notices": {
+    "count": 3,
+    "first": [
+      {
+        "rule": "sonarjs/super-linear-regex",
+        "file": "src/core/entry.ts",
+        "line": 10,
+        "why": "a pattern that a long text makes slow"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/day.ts",
+        "line": 37,
+        "why": "puts HTML in the page"
+      },
+      {
+        "rule": "html",
+        "file": "src/ui/day.ts",
+        "line": 161,
+        "why": "puts HTML in the page"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "where": "signing",
+      "who": 10289498
+    }
+  ],
+  "run": 52245524806,
+  "attempt": 1,
+  "again": false,
+  "at": "2026-12-28T10:49:35.481Z"
+}
