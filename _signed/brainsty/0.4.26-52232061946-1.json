@@ -1,0 +1,122 @@
+{
+  "v": 1,
+  "id": "brainsty",
+  "version": "0.4.26",
+  "commit": "b6832d63d388c348e14e96f4e167dbf1d4570d3d",
+  "repository": "rgment-dev/tisty-plugin-brainsty",
+  "repositoryId": 1510534321,
+  "account": "rgment-dev",
+  "accountId": 10289498,
+  "official": true,
+  "manifest": "533cfb134ac453e863d7b74f05354bbc55b3bbf765564cf1deaedbf68518fd1e",
+  "sha256": "4b65fab7d66c8ec22c2e98e2fc55945d1e3858361ed81f409992373dfec31e19",
+  "size": 179238,
+  "print": "dbeef8b663e4614ee25584403dc0c20f4ab446302e1cb283d1044e15d92b6aef",
+  "class": "risky",
+  "key": "U0ywePh3KkGTBn2Ur993M97oktIXsOg3pYkFsbZDoV22bikJUQAapIn6",
+  "rules": {
+    "tisty": "e5610790ff03bf4f1ea58db7b0d2745d0cdb3518",
+    "here": "47a2ea33fe749f7a59afa73be46312965f3bdcbb"
+  },
+  "checks": [
+    {
+      "name": "build",
+      "verdict": "passed",
+      "said": "",
+      "what": "Built from its commit, with no network after installing"
+    },
+    {
+      "name": "tested",
+      "verdict": "passed",
+      "said": "https://github.com/rgment-dev/tisty-plugin-brainsty/actions/runs/52220474592",
+      "what": "The checks of its own repository on that commit, its tests among them"
+    },
+    {
+      "name": "rules",
+      "verdict": "passed",
+      "said": "",
+      "what": "Tisty's rules: structure, manifest, permissions, licenses and size"
+    },
+    {
+      "name": "opens",
+      "verdict": "passed",
+      "said": "",
+      "what": "Each of its pages opened in Tisty's simulator, with no error and no call it does not ask for"
+    },
+    {
+      "name": "vulnerabilities",
+      "verdict": "passed",
+      "said": "",
+      "what": "Known vulnerabilities (OSV-Scanner)"
+    },
+    {
+      "name": "code",
+      "verdict": "passed",
+      "said": "",
+      "what": "Static analysis of its source (CodeQL)"
+    },
+    {
+      "name": "lint",
+      "verdict": "passed",
+      "said": "nothing stops its source and 4 to look at",
+      "what": "Its source, by fixed rules (ESLint, SonarJS and our own)"
+    },
+    {
+      "name": "antivirus",
+      "verdict": "passed",
+      "said": "none of 63 engines says a thing against it",
+      "what": "Antivirus (VirusTotal)"
+    },
+    {
+      "name": "scorecard",
+      "verdict": "passed",
+      "said": "5.7 of 10",
+      "what": "OpenSSF Scorecard of its repository, which informs and never stops it"
+    },
+    {
+      "name": "socket",
+      "verdict": "unfinished",
+      "said": "no account yet",
+      "what": "Socket"
+    }
+  ],
+  "proposal": {
+    "number": 1218,
+    "author": 10289498,
+    "head": "91197580060e897b677a4d3ce0f2b8fd87431d75",
+    "merge": "790242754a5bd2d9fa8f76d1bd046aa1aa3d1ed8"
+  },
+  "moderator": [
+    "permission"
+  ],
+  "before": null,
+  "pull": "a8c1f501276ca351004e81cadfd686649d381899c641899a935798437189f431",
+  "risks": {
+    "moderator": false,
+    "said": "nothing found",
+    "print": "8cc75fb4e90ad6986256a17a9aae841c03ab158ddf7859755e488f81a1035301",
+    "orders": "e77897e712c8bef36f8c84fb5a5390b9113eafb6",
+    "case": null
+  },
+  "notices": {
+    "count": 1,
+    "first": [
+      {
+        "rule": "html",
+        "file": "src/ui/icon.ts",
+        "line": 37,
+        "why": "puts HTML in the page"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "where": "signing",
+      "who": 10289498
+    }
+  ],
+  "run": 52232061946,
+  "attempt": 1,
+  "again": false,
+  "at": "2026-12-28T05:49:35.329Z"
+}
