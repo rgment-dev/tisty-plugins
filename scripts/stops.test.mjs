@@ -78,6 +78,14 @@ test("a stop is of the owner of the repository, or of who proposed it when nothi
   assert.deepEqual([["risk"], ["proposer", "risk"], null].map(whoseOf), [55, 66, 66]);
 });
 
+test("answers that could not be read write a stop too, so a moderator has to let it run again", onUnix, () => {
+  const expected = { id: "kanban", version: "1.1.0", whose: 55, proposal: 4, head: HEAD, told: [HEAD], main: null, at: WHEN };
+  const message = "chore(results): kanban 1.1.0 waits for a moderator";
+  const unread = result(null, { verdict: "unfinished", unread: true });
+  written(stopping(unread), expected, message, undefined);
+  written(stopping(unread, { kept: keeping(stop()) }), expected, message, "old");
+});
+
 test("a later reading that finds nothing, or did not end, leaves the stop as it was", onUnix, () => {
   for (const one of [result(false), result(false, { verdict: "failed" }), result(null, { verdict: "unfinished" }), result(null, { verdict: "failed" })]) {
     const said = stopping(one, { kept: keeping(stop()) });
