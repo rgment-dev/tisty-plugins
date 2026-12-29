@@ -2,7 +2,7 @@
 
 ## Reporting
 
-**Do not open a public issue.** Write to <rgdevment@tisty.app>:
+**Do not open a public issue.** Write to <rgment@tisty.app>:
 
 - a vulnerability in this repository, its workflows or its signer: subject
   `[SECURITY]`. *Report a vulnerability* in the *Security* tab works too, where

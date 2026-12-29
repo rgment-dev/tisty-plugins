@@ -19,7 +19,7 @@ propose it in Tisty's, with a pull request.
 | Update or withdraw it | [New versions and withdrawal](https://plugins.tisty.app/versions) |
 
 If a plugin causes harm or does something other than what it says, write to
-<rgdevment@tisty.app> with `[PLUGIN]` in the subject. Do not open a public issue.
+<rgment@tisty.app> with `[PLUGIN]` in the subject. Do not open a public issue.
 
 ## How it is kept safe
 
