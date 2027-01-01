@@ -9,6 +9,7 @@ const [tisty, source, built] = process.argv.slice(2, 5).map((one) => resolve(one
 const official = process.argv.slice(5).filter((one) => one === "--official");
 const from = (path) => import(pathToFileURL(join(tisty, path)));
 const { atOdds, misplaced, named, unmatched } = await from("npm/create-plugin/template/sdk/check.mjs");
+const { behind } = await from("npm/create-plugin/template/sdk/reading.mjs");
 const { amissIn, sourcesOf, unsaid } = await from("npm/create-plugin/template/sdk/deps.mjs");
 
 const failed = [];
@@ -53,7 +54,9 @@ const told = JSON.parse(judged.stdout);
 const codes = Object.keys(told.headers)
   .filter((path) => /\.(?:m?js|html)$/.test(path))
   .map((path) => readFileSync(join(built, path), "utf8"));
-step("it asks for what it uses, and uses what it asks for", unmatched(told, named(codes, told.methods)));
+const calls = named(codes, told.methods);
+step("it asks for the API that has what it calls", behind({ api: manifest.api }, calls));
+step("it asks for what it uses, and uses what it asks for", unmatched(told, calls));
 
 console.log("\nWhat it asks for:");
 for (const line of asking(manifest.permissions, told.permissions)) console.log(`   ${line}`);

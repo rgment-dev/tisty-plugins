@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use semver::Version;
 use tempfile::TempDir;
 use tisty_directory::index::{
     Listed, Published, Signed, address, offered, read, signed as indexed, withdrawals,
@@ -11,8 +12,9 @@ use tisty_directory::keys::{Change, Held, next, write_roots};
 use tisty_directory::package::{Contents, admitted, packed, zipped};
 use tisty_directory::sign::{Approved, Checked, sealed};
 use tisty_plugin::abouts::Abouts;
-use tisty_plugin::directory::{Index, Release, Shown, Withdrawn, delivered};
+use tisty_plugin::directory::{Index, Offer, Release, Shown, Withdrawn, delivered};
 use tisty_plugin::package::sha256;
+use tisty_plugin::runs::{Here, Platform};
 use tisty_plugin::trust::Provenance;
 use tisty_plugin::{RESERVED_IDS, Refusal};
 
@@ -108,7 +110,10 @@ struct Case {
 }
 
 fn case(id: &str, version: &str, permissions: &str) -> Case {
-    let manifest = written(id, version, "MIT", permissions);
+    of(written(id, version, "MIT", permissions))
+}
+
+fn of(manifest: Vec<u8>) -> Case {
     let bytes = zipped(&files(&manifest)).unwrap();
     Case {
         sha256: sha256(&bytes),
@@ -293,6 +298,36 @@ fn the_app_reads_the_index_and_installs_what_it_names_as_listed() {
         }]
     );
     assert!(delivered(&entry.versions[0], &published[0].zip));
+}
+
+#[test]
+fn a_plugin_of_a_later_api_goes_beside_the_one_an_older_tisty_opens() {
+    let held = held(&MADE.first);
+    let text = String::from_utf8(written("kanban-board", "2.0.0", "MIT", "")).unwrap();
+    let later = text
+        .replace(r#""api":"1.0.0""#, r#""api":"1.1.0""#)
+        .replace(">=1.60.0", ">=1.62.0");
+    let published = [
+        one("1.0.0"),
+        of(later.into_bytes()).published(&held, "community"),
+    ];
+
+    let index = index(&published, &held, "community", None).unwrap();
+
+    let directory = read(&index, &published, &held).unwrap();
+    let entry = &directory.entries[0];
+    let offered = |version| {
+        let here = Here {
+            version,
+            system: Some(Platform::Windows),
+        };
+        match directory.offer(entry, &here) {
+            Some(Offer::Release { release, .. }) => release.version.clone(),
+            other => panic!("nothing is offered: {other:?}"),
+        }
+    };
+    assert_eq!(offered(Version::new(1, 61, 1)), "1.0.0");
+    assert_eq!(offered(Version::new(1, 62, 0)), "2.0.0");
 }
 
 #[test]

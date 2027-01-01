@@ -9,6 +9,7 @@ const TEMPLATE = "npm/create-plugin/template";
 const FLOW = ".github/workflows/check.yml";
 const PINNED = readFileSync(new URL("../tisty.commit", import.meta.url), "utf8").trim();
 const FLOW_AT = `https://github.com/${TISTY}/blob/${PINNED}/${TEMPLATE}/${FLOW}`;
+const LEADS = "api.d.ts";
 const CHECK = "node sdk/check.mjs";
 const BESIDE = ["precheck", "postcheck"];
 const ONE_AND_PLAIN = ["sdk", "package.json", "package-lock.json", ".npmrc"];
@@ -51,7 +52,7 @@ function apartFromAll(tisty, source, judged, apart) {
 }
 
 export async function foreign(tisty, source, judged = "") {
-  const { KIT, printOf, printsOf } = await import(pathToFileURL(join(tisty, TEMPLATE, "sdk/kit.mjs")));
+  const { askedBy, KIT, leadTo, printOf, printsOf, typesFor } = await import(pathToFileURL(join(tisty, TEMPLATE, "sdk/kit.mjs")));
   const mine = join(source, "sdk");
   const missing = [KIT, "rules.json"].filter((name) => !existsSync(join(mine, name)));
   if (missing.length > 0) return missing.map((name) => `sdk/${name} is missing: run npm run update`);
@@ -60,7 +61,10 @@ export async function foreign(tisty, source, judged = "") {
   if (hidden.length > 0) return hidden.map((one) => `sdk/${relative(mine, join(one.parentPath, one.name)).replaceAll("\\", "/")} is not Tisty's`);
   const own = prints(mine);
   const apart = (template) => {
-    const theirs = prints(join(template, "sdk"));
+    const kit = join(template, "sdk");
+    const theirs = prints(kit);
+    const types = typesFor(kit, askedBy(mine));
+    if (types !== LEADS && own[LEADS] === printOf(leadTo(types))) theirs[LEADS] = own[LEADS];
     return [...new Set([...Object.keys(own), ...Object.keys(theirs)])].filter((name) => own[name] !== theirs[name]).sort();
   };
   return apartFromAll(tisty, source, judged, apart).map((name) => `sdk/${name} is not as Tisty published it: run npm run update`);

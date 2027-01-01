@@ -5,8 +5,15 @@ const NARROWS = ["kind", "event", "root", "list", "folder"];
 const BY_ITSELF = { first: new Set(["minimal", "medium"]), update: new Set(["minimal", "medium", "risky"]) };
 const PULL = '.[] | select(.merged_at != null and .base.ref == "main") | "\\(.number) \\(.merge_commit_sha) \\(.head.sha) \\(.user.id)"';
 
+const reaches = (had, asks) => (asks.hosts ?? []).every((host) => had.hosts?.includes(host));
+const isSameService = (had, asks) => ["signInAt", "keyFrom"].every((one) => had[one] === asks[one]) && reaches(had, asks);
+
 const covers = (had, asks) =>
-  had.id === asks.id && NARROWS.every((one) => had[one] === asks[one]) && (asks.hosts ?? []).every((host) => had.hosts?.includes(host));
+  had.id === asks.id &&
+  NARROWS.every((one) => had[one] === asks[one]) &&
+  reaches(had, asks) &&
+  (asks.programs ?? []).every((one) => had.programs?.includes(one)) &&
+  (asks.accounts ?? []).every((service) => (had.accounts ?? []).some((one) => isSameService(one, service)));
 
 export const asksMore = (now, before) =>
   (now.permissions ?? []).some((asks) => !(before.permissions ?? []).some((had) => covers(had, asks)));
