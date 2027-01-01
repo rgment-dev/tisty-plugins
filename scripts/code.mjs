@@ -42,7 +42,7 @@ export const STOPS = {
   storage: "keeps data without the SDK",
   leaves: "takes the page elsewhere",
   frame: "brings a frame of its own",
-  host: "asks for a site that network.fetch does not name",
+  host: "asks for a site that neither network.fetch nor an account of network.signIn names",
   outside: "takes something outside src/ and sdk/",
   nowhere: "takes a file that is not there",
   undeclared: "takes a library it does not declare",
@@ -99,7 +99,11 @@ export function findingsIn(folder, { isUpdate = false } = {}) {
   const found = (id, path, line = 1) => all.set(`${id} ${path} ${line}`, { id, path, line, stops: Object.hasOwn(STOPS, id) });
   const json = (name) => JSON.parse(readFileSync(join(folder, name), "utf8"));
   const [manifest, npm] = [json("manifest.json"), json("package.json")];
-  const hosts = (manifest.permissions ?? []).filter((one) => one.id === "network.fetch").flatMap((one) => one.hosts ?? []).map((one) => String(one).toLowerCase());
+  const reached = { "network.fetch": (one) => [one], "network.signIn": (one) => one.accounts ?? [] };
+  const hosts = (manifest.permissions ?? [])
+    .flatMap((one) => (Object.hasOwn(reached, one.id) ? reached[one.id](one) : []))
+    .flatMap((one) => one.hosts ?? [])
+    .map((one) => String(one).toLowerCase());
   const uses = manifest.uses ?? [];
   const bundled = new Set([...Object.keys(npm.dependencies ?? {}), ...uses.map((one) => one.slice(0, one.lastIndexOf("@"))), "tisty-api"]);
   const installed = new Set([...bundled, ...Object.keys(npm.devDependencies ?? {})]);

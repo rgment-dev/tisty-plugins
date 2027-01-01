@@ -644,6 +644,18 @@ test("an sdk/ as the pinned Tisty has it passes, with the line ends of Windows t
   assert.deepEqual(await told(), []);
 });
 
+test("the types of an sdk/ are those of the API its manifest asks for, and of no other", withTisty, async () => {
+  const { sdk, told } = kit("sdk-types");
+  const leading = (types) => writeFileSync(join(sdk, "api.d.ts"), readFileSync(join(TISTY, SDK, "api.d.ts"), "utf8").replace(/types\/[\d.]+\.d\.ts/, types));
+  leading("types/1.0.d.ts");
+  write(join(sdk, ".."), { "manifest.json": JSON.stringify({ api: "1.1.0" }) });
+  assert.deepEqual(await told(), [notAs("api.d.ts")]);
+  write(join(sdk, ".."), { "manifest.json": JSON.stringify({ api: "1.0.0" }) });
+  assert.deepEqual(await told(), []);
+  leading("other.d.ts");
+  assert.deepEqual(await told(), [notAs("api.d.ts")]);
+});
+
 test("a file of sdk/ that was changed, added or taken out is told", withTisty, async () => {
   const changed = kit("sdk-changed");
   writeFileSync(join(changed.sdk, "look.css"), "a {}\n");

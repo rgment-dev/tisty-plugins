@@ -265,6 +265,16 @@ test("what is no risk goes through", () => {
   assert.deepEqual(unread, []);
 });
 
+test("a site an account of its manifest names is one it may ask for", () => {
+  const accounts = [{ signInAt: "https://id.example.com/in", keyFrom: "https://id.example.com/key", hosts: ["files.example.com"] }];
+  const asking = (host) => ({
+    "manifest.json": { ...PLUGIN["manifest.json"], permissions: [{ id: "network.signIn", accounts }] },
+    ...js(`import { call } from "../sdk/bridge.ts"; void call("network.fetch", { url: "https://${host}/x" });`),
+  });
+  assert.deepEqual(ids(asking("files.example.com")), []);
+  assert.deepEqual(ids(asking("evil.example")), ["host"]);
+});
+
 test("putting HTML in the page and a random number are told, and stop nothing", () => {
   const said = findingsIn(plugin(js("export const show = (at: HTMLElement, html: string) => { at.innerHTML = html; }; export const token = Math.random();")));
   assert.equal(judged(said).verdict, "passed");

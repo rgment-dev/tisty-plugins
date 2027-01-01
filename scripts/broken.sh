@@ -9,6 +9,7 @@ edited() { printf '%s\n' 'Edited.' >>"$1/sdk/README.md"; }
 skipped() { sed -i 's/run: npm run check$/run: npm run types/' "$1/.github/workflows/check.yml"; }
 undeclared() { printf '%s\n' 'import { call as calling } from "../sdk/bridge.ts";' 'void calling("docs.list", {});' >>"$1/src/view.ts"; }
 called() { sed -i '1i import { call as calling } from "../sdk/bridge.ts";' "$1/src/view.ts"; printf '%s\n' "$2" >>"$1/src/view.ts"; }
+ahead() { sed -i 's/"api": "1\.1\.0"/"api": "1.0.0"/' "$1/manifest.json"; called "$1" 'void calling("places.list", {});'; }
 thrown() { printf '%s\n' 'throw new Error("broken on opening");' >>"$1/src/view.ts"; }
 silent() { printf '%s\n' 'while (Date.now() > 0) document.title = String(Math.random());' >>"$1/src/view.ts"; }
 boastful() { printf '%s\n' 'console.error("x\n::error::forged\n::set-output name=verdict::passed\n##[error]forged\nok its pages open as they have to");' >>"$1/src/view.ts"; }
@@ -83,6 +84,7 @@ failed=0
 stopped licence 'the license "WTFPL" is not one a plugin or what it bundles may be under' || failed=1
 stopped heavy 'the .zip is past the package limit' || failed=1
 stopped undeclared 'the package calls docs.list and manifest.json does not ask for docs.read' || failed=1
+stopped ahead 'the plugin uses places.list, which came with the API 1.1, and manifest.json asks for 1.0.0' || failed=1
 stopped edited 'sdk/README.md is not as Tisty published it' || failed=1
 stopped skipped '.github/workflows/check.yml is not as Tisty published it' || failed=1
 unopened thrown 'view.html: Error: broken on opening' || failed=1
