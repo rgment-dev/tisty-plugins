@@ -212,11 +212,16 @@ test("who approves sees each permission with all it reaches", () => {
     { id: "docs.read", required: true, folder: "Work", why: "Read them." },
     { id: "docs.read", required: false, folder: "Home", why: "Read those." },
     { id: "network", required: true, hosts: ["a.com", "b.com"], why: "Fetch." },
+    { id: "network.signIn", required: true, accounts: [{ signInAt: "https://a.com/in", keyFrom: "https://a.com/key", hosts: ["a.com", "b.com"] }], why: "Sign in." },
+    { id: "device.programs", required: false, programs: ["ffmpeg", "yt-dlp"], why: "Convert." },
   ];
-  assert.deepEqual(asking(asked, [{ id: "docs.read", class: "minimal" }, { id: "network", class: "risky" }]), [
+  const classes = { "docs.read": "minimal", network: "risky", "network.signIn": "risky", "device.programs": "medium" };
+  assert.deepEqual(asking(asked, Object.entries(classes).map(([id, one]) => ({ id, class: one }))), [
     "minimal  docs.read [folder: Work]: Read them.",
     "minimal  docs.read [folder: Home] (optional): Read those.",
     "risky    network [hosts: a.com, b.com]: Fetch.",
+    "risky    network.signIn [accounts: https://a.com/in https://a.com/key a.com b.com]: Sign in.",
+    "medium   device.programs [programs: ffmpeg, yt-dlp] (optional): Convert.",
   ]);
 });
 
@@ -473,6 +478,27 @@ test("a host it did not have counts as a new permission, and one it drops does n
   assert.deepEqual(to(["b.com", "a.com"]), []);
   assert.deepEqual(to(["a.com"]), []);
   assert.deepEqual(to(["a.com", "c.com"]), ["new-permission"]);
+});
+
+test("a program it did not name counts as a new permission, and one it drops does not", () => {
+  const finding = (...programs) => holds({ id: "device.programs", programs });
+  const to = (before, now) => whyOf({ before, now });
+  assert.deepEqual(to(finding("ffmpeg", "yt-dlp"), finding("yt-dlp", "ffmpeg")), []);
+  assert.deepEqual(to(finding("ffmpeg", "yt-dlp"), finding("yt-dlp")), []);
+  assert.deepEqual(to(finding("ffmpeg"), finding("ffmpeg", "yt-dlp")), ["new-permission"]);
+  assert.deepEqual(to(holds({ id: "device.programs" }), finding("ffmpeg")), ["new-permission"]);
+});
+
+test("an account counts as a new permission when its service, or a host its key goes to, was not there", () => {
+  const files = (hosts, keyFrom = "https://files.com/key") => ({ signInAt: "https://files.com/in", keyFrom, hosts });
+  const mail = (...hosts) => ({ signInAt: "https://mail.com/in", keyFrom: "https://mail.com/key", hosts });
+  const signing = (...accounts) => holds({ id: "network.signIn", accounts });
+  const to = (...accounts) => whyOf({ before: signing(files(["a.com", "b.com"]), mail("c.com")), now: signing(...accounts) });
+  assert.deepEqual(to(mail("c.com"), files(["b.com", "a.com"])), []);
+  assert.deepEqual(to(files(["a.com"])), []);
+  assert.deepEqual(to(files(["a.com", "d.com"])), ["new-permission"]);
+  assert.deepEqual(to(files(["a.com"]), mail("b.com")), ["new-permission"]);
+  assert.deepEqual(to(files(["a.com"], "https://else.com/key")), ["new-permission"]);
 });
 
 test("another owner and a risk found each wait for a moderator", () => {
